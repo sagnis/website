@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Verifies that a Playground sandbox URL actually boots Sagnis at https://playground.wordpress.net.
+ * Verifies that a Playground sandbox URL actually boots Sagnis at https://playground.wordpress.net
+ * AND that site title and sample post/page/comment content come from Sagnis's filters (not stock WP).
  *
  * Usage:
  *   node scripts/verify-sandbox.mjs [--release-file=release.json] [--timeout-ms=180000]
@@ -11,8 +12,54 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
+import { SANDBOX_SITE_TITLE } from './release-markup.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * Asserts that sandbox sample content and site title were produced by Sagnis's filters,
+ * not Playground's pre-unzip stock WordPress install (#131).
+ */
+export async function verifySandboxSampleDefaults(frame, expectedTitle = SANDBOX_SITE_TITLE) {
+	const data = await frame.evaluate(async (title) => {
+		const getJson = async (p) => {
+			const r = await fetch(p, { credentials: 'same-origin' });
+			return { status: r.status, data: await r.json() };
+		};
+		const [posts, pages, comments] = await Promise.all([
+			getJson('/index.php?rest_route=/wp/v2/posts&per_page=20'),
+			getJson('/index.php?rest_route=/wp/v2/pages&per_page=20'),
+			getJson('/index.php?rest_route=/wp/v2/comments&per_page=20'),
+		]);
+		const homeHtml = await (await fetch('/', { credentials: 'same-origin' })).text();
+		const titleTag = (homeHtml.match(/<title>([^<]*)<\/title>/) || [])[1] || '';
+		const homeText = new DOMParser().parseFromString(homeHtml, 'text/html').body.textContent || '';
+		return { posts, pages, comments, titleTag, hasMyWpWebsite: titleTag.includes('My WordPress Website') || homeText.includes('My WordPress Website'), expectedTitle: title };
+	}, expectedTitle);
+
+	assert.equal(data.hasMyWpWebsite, false, `Sandbox shows Playground default "My WordPress Website" (title tag: ${data.titleTag})`);
+	assert.ok(data.titleTag.includes(expectedTitle), `Front page <title> should include "${expectedTitle}" (got "${data.titleTag}")`);
+
+	assert.equal(data.posts.status, 200, `REST posts returned HTTP ${data.posts.status}`);
+	assert.ok(Array.isArray(data.posts.data) && data.posts.data.length === 1, `Expected exactly 1 published sample post, got ${data.posts.data?.length}`);
+	const postHtml = data.posts.data[0].content?.rendered || '';
+	assert.ok(!postHtml.includes('Welcome to WordPress'), `Sample post still has stock WordPress copy: ${postHtml}`);
+	assert.ok(postHtml.includes('Sagnis'), `Sample post is missing Sagnis branding: ${postHtml}`);
+
+	assert.equal(data.pages.status, 200, `REST pages returned HTTP ${data.pages.status}`);
+	const publishedSlugs = data.pages.data.map((p) => p.slug);
+	assert.deepEqual(publishedSlugs, ['sample-page'], `Expected only published sample-page (Privacy Policy stays draft), got ${JSON.stringify(publishedSlugs)}`);
+	const pageHtml = data.pages.data[0].content?.rendered || '';
+	assert.ok(!pageHtml.includes('As a new WordPress user') && pageHtml.includes('As a new Sagnis user'), `Sample Page CTA not Sagnis-branded: ${pageHtml.slice(-400)}`);
+
+	assert.equal(data.comments.status, 200, `REST comments returned HTTP ${data.comments.status}`);
+	assert.ok(Array.isArray(data.comments.data) && data.comments.data.length === 1, `Expected exactly 1 approved comment, got ${data.comments.data?.length}`);
+	const c = data.comments.data[0];
+	assert.equal(c.author_name, 'A Sagnis Commenter', `Comment author mismatch: ${c.author_name}`);
+	assert.equal(c.author_url, 'https://sagnis.dev/', `Comment author URL mismatch: ${c.author_url}`);
+
+	return { blogname: expectedTitle, postSlug: data.posts.data[0].slug, commentAuthor: c.author_name };
+}
 
 function parseArgs(argv) {
 	const opts = {};
@@ -27,7 +74,7 @@ function parseArgs(argv) {
 	return opts;
 }
 
-export async function verifyPlaygroundSandbox({ sandboxUrl, version, timeoutMs = 180000 }) {
+export async function verifyPlaygroundSandbox({ sandboxUrl, version, timeoutMs = 180000, expectedTitle = SANDBOX_SITE_TITLE }) {
 	const launchOptions = { headless: true };
 	const chromeMac = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 	const browser = await (async () => {
@@ -45,28 +92,38 @@ export async function verifyPlaygroundSandbox({ sandboxUrl, version, timeoutMs =
 
 		const deadline = Date.now() + timeoutMs;
 		let lastDiagnostic = '';
-		while (Date.now() < deadline) {
+		let bootFrame = null;
+		let bootFrameUrl = '';
+		while (Date.now() < deadline && !bootFrame) {
 			for (const frame of page.frames()) {
 				try {
 					const h1s = await frame.locator('h1').allInnerTexts({ timeout: 2000 });
 					if (!h1s.some((t) => t.trim() === 'About Sagnis')) continue;
 					const bodyText = await frame.locator('body').innerText({ timeout: 3000 });
-					const frameUrl = frame.url();
 					if (bodyText.includes(version) && bodyText.includes('7.2')) {
-						console.log(`Playground sandbox booted Sagnis ${version} at frame ${frameUrl}`);
-						return { ok: true, frameUrl, version };
+						bootFrame = frame;
+						bootFrameUrl = frame.url();
+						break;
 					}
-					lastDiagnostic = `Found About Sagnis in frame ${frameUrl} but version ${version}/7.2 not found yet: ${bodyText.slice(0, 300)}`;
+					lastDiagnostic = `Found About Sagnis in frame ${frame.url()} but version ${version}/7.2 not found yet: ${bodyText.slice(0, 300)}`;
 				} catch {
 					// Frame navigating/detached — retry.
 				}
 			}
-			await page.waitForTimeout(2000);
-			const framesSummary = page.frames().map((f) => f.url()).join(' | ');
-			lastDiagnostic = lastDiagnostic || `Frames: ${framesSummary}`;
+			if (!bootFrame) {
+				await page.waitForTimeout(2000);
+				if (!lastDiagnostic) lastDiagnostic = `Frames: ${page.frames().map((f) => f.url()).join(' | ')}`;
+			}
 		}
-		const title = await page.title().catch(() => 'unknown');
-		throw new Error(`Timed out after ${timeoutMs}ms waiting for Playground to boot Sagnis ${version}. Page title: ${title}. Last state: ${lastDiagnostic}`);
+		if (!bootFrame) {
+			const title = await page.title().catch(() => 'unknown');
+			throw new Error(`Timed out after ${timeoutMs}ms waiting for Playground to boot Sagnis ${version}. Page title: ${title}. Last state: ${lastDiagnostic}`);
+		}
+		console.log(`Playground sandbox booted Sagnis ${version} at frame ${bootFrameUrl}`);
+		// Outside retry catch: sample/title mismatches fail fast with explicit assertion errors.
+		const defaults = await verifySandboxSampleDefaults(bootFrame, expectedTitle);
+		console.log(`Sandbox sample defaults verified: title="${defaults.blogname}", comment author="${defaults.commentAuthor}"`);
+		return { ok: true, frameUrl: bootFrameUrl, version, defaults };
 	} finally {
 		await browser.close();
 	}
@@ -80,7 +137,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 	const version = opts.version || release.version;
 	assert.ok(sandboxUrl && version, 'release.json must have released sandbox_url and version (or pass --url and --version)');
 	const timeoutMs = Number(opts['timeout-ms'] || 180000);
-	verifyPlaygroundSandbox({ sandboxUrl, version, timeoutMs })
+	const expectedTitle = typeof opts['expected-title'] === 'string' ? opts['expected-title'] : SANDBOX_SITE_TITLE;
+	verifyPlaygroundSandbox({ sandboxUrl, version, timeoutMs, expectedTitle })
 		.then(() => {
 			console.log(`Sandbox verification passed for Sagnis ${version}.`);
 		})
