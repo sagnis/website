@@ -29,6 +29,10 @@ ok(compareBuildEntries(entry('alpha', '1.0.10', '20261223000000'), entry('alpha'
 ok(shouldUpdateDefaultRelease({ released: true, channel: 'stable', version: '1.0.0' }, entry('alpha', '1.2.0', '20261223150000')) === false, 'Alpha never replaces Stable hero');
 ok(shouldUpdateDefaultRelease({ released: true, channel: 'alpha', version: '1.0.0' }, entry('beta', '1.0.0', '20261223150000')) === true, 'Beta graduation can update non-stable default');
 ok(shouldUpdateDefaultRelease({ released: true, channel: 'beta', version: '1.0.0' }, entry('alpha', '1.1.0', '20261223160000')) === false, 'Alpha never replaces Beta default');
+ok(shouldUpdateDefaultRelease({ released: true, channel: 'alpha', version: '2.0.0' }, entry('beta', '1.0.0', '20261223010000')) === true, 'Beta over Alpha even when Alpha has higher base version and newer timestamp');
+ok(shouldUpdateDefaultRelease({ released: true, channel: 'beta', version: '1.0.0', build_id: '20261223150000' }, entry('beta', '1.0.0', '20261223100000')) === false, 'older Beta build does not replace latest Beta');
+ok(shouldUpdateDefaultRelease({ released: true, channel: 'beta', version: '1.0.0' }, entry('beta', '1.0.0', '20261223120000')) === true, 'newer Beta build replaces earlier Beta build');
+ok(shouldUpdateDefaultRelease({ released: true, channel: 'stable', version: '0.9.0' }, entry('beta', '9.0.0', '20990101000000')) === false, 'even higher/newer Beta never replaces an existing Stable default');
 ok(shouldUpdateDefaultRelease({ released: true, channel: 'alpha', version: '1.0.0' }, entry('stable', '1.0.0', '')) === true, 'Stable updates Stable default');
 
 console.log(`Manual feed unit tests passed (${checks} assertions).`);
