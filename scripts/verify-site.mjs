@@ -4,7 +4,7 @@
  * - Brand SVG copies byte-identical (SHA-256 pinned from branding/svg/).
  * - Favicon and og:image dimensions, ICO header, CNAME value.
  * - HTML semantics, OG metadata, internal fragment links, local asset existence.
- * - Public link allowlist (no private sagnis-dev URLs, no dead '#' links).
+ * - Public link allowlist (reviewed public URLs only, no dead '#' links).
  * - Zero external runtime dependencies and WCAG AA palette contrast checks.
  */
 import fs from 'node:fs';
@@ -85,6 +85,11 @@ const ALLOWED_PUBLIC_LINKS = new Set([
 	'https://github.com/sagnis',
 	'https://github.com/sagnis/website',
 	'https://github.com/sagnis/website/issues',
+	'https://github.com/sagnis/sagnis-dev',
+	'https://github.com/sagnis/sagnis-dev/releases',
+	'https://github.com/sagnis/sagnis-dev/issues',
+	'https://github.com/sagnis/sagnis-dev/blob/main/SAGNIS.md',
+	'https://github.com/sagnis/sagnis-dev/blob/main/SECURITY.md',
 	'https://www.gnu.org/licenses/old-licenses/gpl-2.0.html',
 ]);
 
@@ -115,7 +120,6 @@ for (const page of ['index.html', '404.html']) {
 		if (href.startsWith('#')) {
 			ok(ids.has(href.slice(1)), `${page} fragment ${href} targets a non-existent id`);
 		} else if (href.startsWith('https://')) {
-			ok(!href.includes('sagnis-dev'), `${page} links to private sagnis-dev repo: ${href}`);
 			ok(ALLOWED_PUBLIC_LINKS.has(href), `${page} links to unreviewed/unverified external URL: ${href}`);
 		} else if (href.startsWith('/')) {
 			const local = href.slice(1);

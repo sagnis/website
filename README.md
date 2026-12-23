@@ -48,8 +48,8 @@ GitHub Actions workflow `.github/workflows/pages.yml` (all actions pinned to com
 
 ## Updating the primary CTA when public releases open
 
-While `sagnis-dev` is private and no public release exists, the hero primary button is **"Download coming soon"** linking to `#alpha-status` — so visitors never hit a 404 on a private GitHub repo. Once Sagnis public releases are published (or `sagnis-dev` becomes public), replace the hero `btn-cream` href and label with the Releases URL, update the `#alpha-status` "coming soon" text and Resources links, and add them to `ALLOWED_PUBLIC_LINKS` in `scripts/verify-site.mjs` in the same commit.
+`sagnis-dev` is public, so the hero primary button links to `https://github.com/sagnis/sagnis-dev/releases` and `#alpha-status` links to source, docs, and security reporting. While no official release ZIPs are tagged yet, button labels point to viewing releases/source rather than promising a direct download. Once official release ZIPs are published, update the button label/direct download URLs and add any new external URLs to `ALLOWED_PUBLIC_LINKS` in `scripts/verify-site.mjs` in the same commit.
 
 ## License & attribution
 
-Sagnis website code and content are GPL open source. Logos belong to the Sagnis project under their applicable brand/license terms; WordPress is a registered trademark of the WordPress Foundation, and Sagnis is not endorsed by or affiliated with the WordPress Foundation.
+Sagnis website code and content are licensed under the **GNU General Public License version 2 or later (GPL-2.0-or-later)** (see `LICENSE`). Logos belong to the Sagnis project under their applicable brand/license terms; WordPress is a registered trademark of the WordPress Foundation, and Sagnis is not endorsed by or affiliated with the WordPress Foundation.
