@@ -1,25 +1,32 @@
 name: Update release download links
 
 # Manual (or cross-repo workflow_dispatch via token) release-link updater.
-# Updates release.json and marked index.html blocks from a PUBLISHED sagnis-dev
+# Updates channel manual feeds and default release blocks from a PUBLISHED sagnis-dev
 # GitHub release, verifies static + browser checks and real Playground boot, then
-# pushes chore/release-<version>-links and opens (or updates) a PR.
+# pushes chore/release-<channel>-<tag>-links and opens (or updates) a PR.
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Published Sagnis version without leading v (e.g. 1.0.0-alpha.1)'
+        description: 'Base Sagnis product version X.Y.Z (e.g. 1.0.0)'
         required: true
         type: string
       tag:
-        description: 'Release tag (defaults to v<version> when left empty)'
-        required: false
-        default: ''
+        description: 'Exact full published release tag (e.g. v1.0.0-build.20261223142500 or v1.0.0)'
+        required: true
         type: string
+      channel:
+        description: 'Exact rollout channel for this build'
+        required: true
+        type: choice
+        options:
+          - alpha
+          - beta
+          - stable
 
 concurrency:
-  group: release-links-${{ inputs.version }}
+  group: release-links-${{ inputs.channel }}-${{ inputs.tag }}
   cancel-in-progress: false
 
 permissions: {}
@@ -55,18 +62,18 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Update release.json and index.html release blocks
+      - name: Update channel manual feed and release blocks
         env:
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_TAG: ${{ inputs.tag }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
         run: |
           set -euo pipefail
-          if ! [[ "${INPUT_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
-            echo "::error::version must be semver without leading v (got '${INPUT_VERSION}')." >&2
+          if ! [[ "${INPUT_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version must be strict base X.Y.Z (got '${INPUT_VERSION}')." >&2
             exit 1
           fi
-          TAG="${INPUT_TAG:-v${INPUT_VERSION}}"
-          node scripts/update-release-links.mjs --version="${INPUT_VERSION}" --tag="${TAG}"
+          node scripts/update-release-links.mjs --version="${INPUT_VERSION}" --tag="${INPUT_TAG}" --channel="${INPUT_CHANNEL}"
 
       - name: Run site static, browser, and release-state tests
         run: npm test
@@ -75,25 +82,34 @@ jobs:
         timeout-minutes: 5
         env:
           INPUT_VERSION: ${{ inputs.version }}
-        run: node scripts/verify-sandbox.mjs --version="${INPUT_VERSION}" --timeout-ms=180000
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          ARTIFACT="${INPUT_TAG#v}"
+          ZIP_URL="https://github.com/sagnis/sagnis-dev/releases/download/${INPUT_TAG}/sagnis-${ARTIFACT}.zip"
+          SANDBOX_URL="$(node --input-type=module -e "import { buildSandboxUrl } from './scripts/release-markup.mjs'; process.stdout.write(buildSandboxUrl(process.argv[1]));" "${ZIP_URL}")"
+          node scripts/verify-sandbox.mjs --url="${SANDBOX_URL}" --version="${INPUT_VERSION}" --timeout-ms=180000
 
       - name: Commit and push dedicated release branch
         id: branch
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
         run: |
           set -euo pipefail
-          BRANCH="chore/release-${INPUT_VERSION}-links"
+          SAFE_TAG="$(printf '%s' "${INPUT_TAG}" | tr -c 'A-Za-z0-9._-' '-')"
+          BRANCH="chore/release-${INPUT_CHANNEL}-${SAFE_TAG}-links"
           echo "name=${BRANCH}" >> "${GITHUB_OUTPUT}"
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -B "${BRANCH}"
-          git add release.json index.html
+          git add release.json index.html updates/manual/
           if git diff --cached --quiet; then
-            echo "release.json and index.html already up to date on ${BRANCH}."
+            echo "release files already up to date on ${BRANCH}."
           else
-            git commit -m "chore: link published Sagnis ${INPUT_VERSION} release on sagnis.org"
+            git commit -m "chore: update ${INPUT_CHANNEL} feed for Sagnis ${INPUT_VERSION}"
           fi
           git push --force-with-lease origin "HEAD:refs/heads/${BRANCH}"
 
@@ -101,18 +117,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
           BRANCH: ${{ steps.branch.outputs.name }}
           COMPARE_URL: https://github.com/sagnis/website/compare/main...${{ steps.branch.outputs.name }}?expand=1
         run: |
           set -euo pipefail
-          PR_TITLE="Update release links for Sagnis ${INPUT_VERSION}"
+          PR_TITLE="Update ${INPUT_CHANNEL} feed for Sagnis ${INPUT_TAG}"
           BODY_FILE="${RUNNER_TEMP}/release-links-pr-body.md"
           {
-            printf 'Updates `release.json` and the marked release blocks in `index.html` for published Sagnis `%s` (`Refs sagnis/sagnis-dev#73` workflow run).\n\n' "${INPUT_VERSION}"
-            printf -- '- Verified release is `draft: false` with required ZIP and `.sha256` assets.\n'
-            printf -- '- Fetched `.zip.sha256` into `release.json`.\n'
-            printf -- '- Ran `npm test` (pre-release and simulated released layouts) and real Playwright check against `https://playground.wordpress.net` confirming Sagnis `%s` boots.\n\n' "${INPUT_VERSION}"
-            printf 'Refs sagnis/sagnis-dev#73\n'
+            printf 'Updates unsigned manual channel feed `updates/manual/%s.json` for Sagnis `%s` build `%s` (base version `%s`), plus default download links when channel policy allows.\n\n' "${INPUT_CHANNEL}" "${INPUT_VERSION}" "${INPUT_TAG}" "${INPUT_VERSION}"
+            printf -- '- Verified release is `draft: false`, `prerelease` matches channel, and exact full-artifact ZIP / `.zip.sha256` assets exist.\n'
+            printf -- '- Recorded verified SHA-256, artifact version, Build ID, and upstream lock metadata in the channel feed.\n'
+            printf -- '- Ran `npm test` and real Playwright check against `https://playground.wordpress.net` confirming base version `%s` boots.\n\n' "${INPUT_VERSION}"
+            printf 'Refs sagnis/sagnis-dev#104\n'
           } > "${BODY_FILE}"
 
           PR_URL=""

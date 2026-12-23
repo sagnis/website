@@ -46,41 +46,40 @@ GitHub Actions workflow `.github/workflows/pages.yml` (all actions pinned to com
   - `www.sagnis.org` → `CNAME` to `sagnis.github.io` (or handle redirect to apex once live).
   - Enforce HTTPS in repository Pages settings once certificate is issued (`gh api -X PUT repos/sagnis/website/pages -f https_enforced=true`).
 
-## Release CTA links and `release.json` (`update-release-links.yml`)
+## Channel feeds, default release links, and `update-release-links.yml`
 
-Release CTA links and release status copy are driven by **`release.json`** in the repository root and two marked HTML regions in `index.html`:
+The website keeps two separate things:
 
-- `<!-- release-cta:start -->` … `<!-- release-cta:end -->` — hero primary/secondary buttons and hero release links.
-- `<!-- release-status:start -->` … `<!-- release-status:end -->` — the `#alpha-status` status panel.
+1. **Unsigned manual channel feeds** at `updates/manual/<channel>.json` (`alpha`, `beta`, `stable`), deployed to `https://sagnis.org/updates/manual/<channel>.json`. Sagnis Alpha/Beta builds before #6 read **only** their selected channel feed and display manual ZIP/checksum/notes links. These URLs intentionally remain unsigned manual feeds permanently so older clients never misparse future signed pointers.
+2. **Default public website download CTA** in `release.json` and the marked regions of `index.html` (`release-cta` and `release-status`). A Stable release updates the default CTA. Before Stable exists, a newer Beta build may update the default prerelease CTA and Alpha updates the initial prerelease CTA, but an Alpha update never replaces an existing Beta or Stable default hero. Channel feeds always update independently.
 
-While `release.json` has `"released": false` (initial pre-release state before the first official release ships), the site renders the unchanged "coming soon" hero button to `https://github.com/sagnis/sagnis-dev/releases` and in-page `#improvements` / `#alpha-status` copy.
-
-When a release is published on `sagnis/sagnis-dev`, run the `Update release download links` workflow manually (or let `release.yml` on `sagnis-dev` dispatch it):
+Run the `Update release download links` workflow manually, or let `release.yml` on `sagnis-dev` dispatch it after public verification:
 
 ```bash
-gh workflow run update-release-links.yml --repo sagnis/website -f version=1.0.0-alpha.1 -f tag=v1.0.0-alpha.1
+gh workflow run update-release-links.yml --repo sagnis/website \
+  -f version=1.0.0 \
+  -f tag=v1.0.0-build.20261223142500 \
+  -f channel=alpha
 ```
 
-Locally, `scripts/update-release-links.mjs --version=1.0.0-alpha.1` performs the same data update without opening a PR:
+Inputs:
+- `version`: strict base product version `X.Y.Z` (`1.0.0`, never `-alpha` or `-beta`).
+- `tag`: exact full published release tag (`v1.0.0-build.<UTC>` for Alpha/Beta, `v<base>` for Stable).
+- `channel`: `alpha`, `beta`, or `stable`. The script verifies GitHub's `prerelease` flag matches (`true` for Alpha/Beta, `false` for Stable) and that tag and asset names include the full artifact version.
 
-1. Fetches `https://api.github.com/repos/sagnis/sagnis-dev/releases/tags/v<version>` **unauthenticated** and **fails unless `draft: false`** (never links a draft release).
-2. Requires exact release assets `sagnis-<version>.zip` and `sagnis-<version>.zip.sha256`, downloads `.zip.sha256` to fill `sha256`, and verifies GitHub-hosted URLs (`zip_url`, `checksum_url`, `notes_url`).
-3. Builds a **Playground sandbox URL** (`sandbox_url`) with a CORS-safe Blueprint: `preferredVersions: { wp: "7.2", php: "8.3" }`, `login: true`, `landingPage: "/wp-admin/about.php"`, and `unzip` of the release ZIP with `extractToPath: "/"` (matching ZIP root `wordpress/` and Playground's `/wordpress` docroot).
-4. Rewrites only the two marked blocks deterministically via `scripts/release-markup.mjs` (hero **Download Sagnis `<version>`**, **Try in Playground**, **Release notes**, **SHA-256 checksum**, and updated `#alpha-status` copy).
+What the updater does:
 
-In CI (`.github/workflows/update-release-links.yml`, all `uses:` SHA-pinned), the workflow then runs `npm test` and a real Playwright check (`scripts/verify-sandbox.mjs`, ~180s timeout) against `https://playground.wordpress.net` confirming Sagnis `<version>` boots on the About page **before** pushing branch `chore/release-<version>-links` and opening (or updating) a PR with `gh pr create`.
+1. Fetches `api.github.com/repos/sagnis/sagnis-dev/releases/tags/<tag>` unauthenticated and fails unless `draft: false` and tag/channel/`prerelease` all agree.
+2. Requires exact assets `sagnis-<artifact_version>.zip` and `.zip.sha256`, verifies GitHub download URLs and checksum text, and fetches `wordpress-baseline.json` and `package.json` at the immutable tag to record WordPress and Gutenberg locks.
+3. Merges into `updates/manual/<channel>.json` with `schema: 1`, channel metadata, `latest`, and up to 50 deduplicated builds sorted by base version and build timestamp. A late-published older build never regresses `latest`.
+4. Updates default hero `release.json` and marked HTML only when channel policy permits. Markup uses compact base version + channel label in headings/buttons and places full artifact filenames in wrapping `<code>` text for 360px safety.
+5. Runs `npm test` (static checks, pre-release and simulated released Playwright layouts, pure manual-feed tests, and refusal cases) and a real Playwright check of a Playground sandbox built for the **exact tagged ZIP** before pushing a branch.
 
-- If organization/repo settings block GitHub Actions from creating PRs, the workflow still pushes the branch and prints the manual compare URL and `gh pr create` command in the job summary (to enable auto-PR creation, an org admin enables **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests**).
-- A maintainer reviews and merges the website PR; existing `pages.yml` verifies and deploys `https://sagnis.org`. `prepare-dist.mjs` also copies `release.json` into `dist/` so `https://sagnis.org/release.json` is publicly inspectable after deploy.
+Branches are `chore/release-<channel>-<full-tag>-links` (sanitized tag suffix). If org policy blocks Actions PR creation, the workflow pushes that branch and prints the manual compare URL in the job summary. Enable **Organization Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** to allow automatic PR creation.
 
-### How CI tests both states before any release exists
+`prepare-dist.mjs` copies `release.json` and the entire `updates/` directory into `dist/`, so GitHub Pages serves all manual feed JSON files on deploy.
 
-`npm test` runs both layouts every time:
-
-1. **Committed pre-release state** (`release.json` with `released: false`): `verify-site.mjs`, `prepare-dist.mjs`, and `browser-smoke.mjs` assert the original coming-soon CTA behavior and `#improvements` scroll.
-2. **Simulated released state** (`scripts/test-release-preview.mjs`): runs `update-release-links.mjs` against an offline fixture release JSON + checksum text into a temporary directory, checks Blueprint structure and draft/missing-asset/checksum refusals, and runs `verify-site.mjs` + real Playwright `browser-smoke.mjs` on the released layout.
-
-For custom verification harnesses, `verify-site.mjs` honors `SAGNIS_SITE_RELEASE_FILE` and `SAGNIS_SITE_INDEX_FILE`, `browser-smoke.mjs` honors `SAGNIS_SITE_RELEASE_FILE` and `SAGNIS_SITE_DIST_DIR`, and `prepare-dist.mjs` honors `SAGNIS_SITE_SOURCE_DIR` and `SAGNIS_SITE_DIST_DIR`. Allowed external hrefs in `verify-site.mjs` come from `ALLOWED_PUBLIC_LINKS` plus validated `github.com` / `playground.wordpress.net` URLs in `release.json`.
+In #6, signed build manifests and exact-channel pointers live at `/updates/builds/` and `/updates/channels/` and are never written into these `/updates/manual/` endpoints.
 
 ## License & attribution
 

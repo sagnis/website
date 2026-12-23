@@ -65,17 +65,27 @@ export function validateReleaseRecord(release) {
 		assert.equal(release.released, false, 'released must be boolean');
 		return release;
 	}
-	assert.ok(typeof release.version === 'string' && /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$/.test(release.version), 'released release.json has invalid version');
+	assert.ok(typeof release.version === 'string' && /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(release.version), 'released release.json must have base X.Y.Z version');
+	const channel = release.channel || (release.prerelease === false ? 'stable' : 'alpha');
+	assert.ok(['alpha', 'beta', 'stable'].includes(channel), 'released release.json has invalid channel');
+	const artifact = release.artifact_version || release.version;
+	assert.ok(artifact === release.version || new RegExp('^' + release.version.replaceAll('.', '\\.') + '-build\\.\\d{14}$').test(artifact), 'artifact_version does not match base');
+	assert.ok(release.tag === `v${artifact}`, 'released release.json tag must be v<artifact_version>');
 	assertHttpsGithubUrl(release.zip_url, 'zip_url');
 	assert.ok(release.zip_url.startsWith(GITHUB_RELEASES_BASE), 'zip_url must be a published sagnis-dev release asset');
-	assert.ok(release.zip_url.endsWith(`/sagnis-${release.version}.zip`), 'zip_url must point to sagnis-<version>.zip');
+	assert.ok(release.zip_url.endsWith(`/sagnis-${artifact}.zip`), 'zip_url must point to artifact ZIP');
 	assertHttpsGithubUrl(release.checksum_url, 'checksum_url');
-	assert.equal(release.checksum_url, `${release.zip_url}.sha256`, 'checksum_url must be the matching .zip.sha256 asset');
+	assert.equal(release.checksum_url, `${release.zip_url}.sha256`, 'checksum_url must be matching .zip.sha256');
 	assertHttpsGithubUrl(release.notes_url, 'notes_url');
 	assert.equal(typeof release.sha256, 'string', 'released release.json must include sha256');
-	assert.match(release.sha256, /^[a-f0-9]{64}$/, 'sha256 must be a 64-character lowercase hex digest');
-	assert.ok(typeof release.sandbox_url === 'string' && release.sandbox_url.startsWith('https://playground.wordpress.net/#'), 'sandbox_url must be a Playground URL');
+	assert.match(release.sha256, /^[a-f0-9]{64}$/, 'sha256 must be lowercase 64-char hex');
+	assert.ok(typeof release.sandbox_url === 'string' && release.sandbox_url.startsWith('https://playground.wordpress.net/#'), 'sandbox_url must be Playground URL');
 	return release;
+}
+
+function channelLabel(release) {
+	const c = release.channel || (release.prerelease === false ? 'stable' : 'alpha');
+	return c === 'alpha' ? 'Alpha' : c === 'beta' ? 'Beta' : 'Stable';
 }
 
 function renderHeroInner(release) {
@@ -85,11 +95,14 @@ function renderHeroInner(release) {
 \t<a class="btn btn-outline-cream" href="#improvements">Explore improvements</a>
 </div>
 <p class="hero-note">
-\tAlpha track starting at <strong>1.0.0-alpha.1</strong> · WordPress <strong>7.2</strong> compatibility baseline · Open source under GPL-2.0-or-later
+\tAlpha track starting with product <strong>1.0.0</strong> builds · WordPress <strong>7.2</strong> compatibility baseline · Open source under GPL-2.0-or-later
 </p>`;
 	}
 	validateReleaseRecord(release);
 	const v = esc(release.version);
+	const label = esc(channelLabel(release));
+	const wp = esc(release.wp_version || '7.2');
+	const prereleaseText = release.channel === 'stable' ? 'stable release' : `${label} channel prerelease build`;
 	return `<div class="cta-row">
 \t<a class="btn btn-cream" href="${esc(release.zip_url)}" rel="noopener">Download Sagnis ${v}</a>
 \t<a class="btn btn-outline-cream" href="${esc(release.sandbox_url)}" rel="noopener">Try in Playground</a>
@@ -97,8 +110,8 @@ function renderHeroInner(release) {
 <p class="hero-release-links">
 \t<a href="${esc(release.notes_url)}" rel="noopener">Release notes</a> · <a href="${esc(release.checksum_url)}" rel="noopener">SHA-256 checksum</a>
 </p>
-<p class="hero-note">
-\tSagnis <strong>${v}</strong> alpha prerelease · WordPress <strong>7.2</strong> compatibility baseline · Manual core updates — verify SHA-256 before installing
+<p class="hero-note" style="overflow-wrap:anywhere">
+\tSagnis <strong>${v}</strong> · ${label} channel · ${prereleaseText} · WordPress <strong>${wp}</strong> compatibility
 </p>`;
 }
 
@@ -107,78 +120,66 @@ function renderStatusInner(release) {
 		return `<div class="status-panel">
 \t<div class="status-heading">
 \t\t<p class="eyebrow">Alpha status</p>
-\t\t<h2 id="alpha-title">Early alpha — public downloads coming soon</h2>
+\t\t<h2 id="alpha-title">Early alpha — first build coming soon</h2>
 \t\t<span class="status-pill">Open development · pre-release</span>
 \t</div>
 \t<div class="status-grid">
 \t\t<div>
 \t\t\t<h3>Where to get Sagnis</h3>
-\t\t\t<p>
-\t\t\t\tThe main Sagnis development repository, <a href="https://github.com/sagnis/sagnis-dev" rel="noopener">sagnis-dev</a>, is now public. Pre-built official release ZIP downloads are <strong>coming soon</strong> — they will be published on the <a href="https://github.com/sagnis/sagnis-dev/releases" rel="noopener">Releases page</a> once public releases are tagged. Until then, complete source code and build instructions are available to build from source.
-\t\t\t</p>
-\t\t\t<p>
-\t\t\t\tWant to watch progress or build an early test package? See the <a href="https://github.com/sagnis/sagnis-dev/blob/main/SAGNIS.md" rel="noopener">build and packaging guide</a>, follow the <a href="#roadmap">roadmap below</a>, or browse the <a href="https://github.com/sagnis" rel="noopener">GitHub organization page</a>.
-\t\t\t</p>
+\t\t\t<p>The Sagnis development repository is public on <a href="https://github.com/sagnis/sagnis-dev" rel="noopener">GitHub</a>. The first official Alpha-channel build will be linked here after publication and public checksum verification.</p>
+\t\t\t<p>Until then, build from source with the <a href="https://github.com/sagnis/sagnis-dev/blob/main/SAGNIS.md" rel="noopener">build guide</a> or browse the <a href="https://github.com/sagnis/sagnis-dev/releases" rel="noopener">Releases page</a>.</p>
 \t\t</div>
 \t\t<div>
-\t\t\t<h3>How alpha updates work</h3>
-\t\t\t<p>
-\t\t\t\tSagnis alpha core updates are manual on purpose so upstream WordPress.org cannot overwrite Sagnis. When public builds are available, you download a Sagnis release ZIP and its <code>.sha256</code> file, verify the checksum, and replace core files while keeping <code>wp-content/</code> and <code>wp-config.php</code>.
-\t\t\t</p>
-\t\t\t<pre aria-label="Checksum verification command example"><code>shasum -a 256 -c sagnis-&lt;version&gt;.zip.sha256</code></pre>
+\t\t\t<h3>How Alpha updates work</h3>
+\t\t\t<p>In the first Alpha builds, updates are manual verified ZIPs from your selected channel feed. Verify SHA-256 and keep <code>wp-config.php</code> and <code>wp-content/</code> intact.</p>
+\t\t\t<pre aria-label="Checksum verification command example"><code>shasum -a 256 -c sagnis-&lt;artifact-version&gt;.zip.sha256</code></pre>
 \t\t</div>
 \t</div>
 \t<div class="boundary-box">
-\t\t<h3>Today’s early-alpha boundaries</h3>
+\t\t<h3>Early-Alpha boundaries</h3>
 \t\t<ul>
-\t\t\t<li><strong>Language:</strong> English (<code>en_US</code>) only in early alpha builds. Native WordPress interface language packs are temporarily disabled in early alpha; restoring stock WordPress localization parity is planned for beta.1.</li>
-\t\t\t<li><strong>Site structure:</strong> single-site installation by default in early alpha builds.</li>
-\t\t\t<li><strong>Manual core updates:</strong> core auto-updates are off and upstream core replacement is disabled by design. Plugin and theme manual updates from WordPress.org remain enabled.</li>
+\t\t\t<li><strong>Language:</strong> standard WordPress core language packs are available; Sagnis strings use the <code>sagnis</code> and <code>sagnis-admin</code> domains and fall back to English source strings when a Sagnis catalog is absent.</li>
+\t\t\t<li><strong>Site structure:</strong> single-site by default (<code>en_US</code> preselected, language selectable).</li>
+\t\t\t<li><strong>Core updates:</strong> WordPress.org core replacement is blocked and automatic core updates are off; plugin and theme updates from WordPress.org remain enabled.</li>
 \t\t</ul>
 \t</div>
-\t<p class="requirements">
-\t\t<strong>System requirements:</strong> standard WordPress hosting — PHP <strong>7.4</strong> or greater, and MySQL <strong>5.5.5</strong> or greater (or compatible MariaDB).
-\t</p>
+\t<p class="requirements"><strong>System requirements:</strong> standard WordPress hosting — PHP <strong>7.4</strong> or greater, and MySQL <strong>5.5.5</strong> or greater (or compatible MariaDB).</p>
 </div>`;
 	}
 	validateReleaseRecord(release);
 	const v = esc(release.version);
-	const zipName = `sagnis-${v}.zip`;
+	const artifact = esc(release.artifact_version || release.version);
+	const label = esc(channelLabel(release));
+	const wp = esc(release.wp_version || '7.2');
+	const zipName = `sagnis-${release.artifact_version || release.version}.zip`;
+	const heading = release.channel === 'stable' ? `Sagnis ${v} is available` : `Sagnis ${v} — ${label} channel build is available`;
 	return `<div class="status-panel">
 \t<div class="status-heading">
-\t\t<p class="eyebrow">Alpha status</p>
-\t\t<h2 id="alpha-title">Sagnis ${v} alpha prerelease is available</h2>
-\t\t<span class="status-pill">Prerelease · manual verified updates</span>
+\t\t<p class="eyebrow">${label} channel status</p>
+\t\t<h2 id="alpha-title">${heading}</h2>
+\t\t<span class="status-pill">${label} channel · ${release.channel === 'stable' ? 'Stable' : 'Prerelease'} · manual verified updates</span>
 \t</div>
 \t<div class="status-grid">
 \t\t<div>
 \t\t\t<h3>Download Sagnis ${v}</h3>
-\t\t\t<p>
-\t\t\t\tDownload the release archive <a href="${esc(release.zip_url)}" rel="noopener"><code>${zipName}</code></a> together with its <a href="${esc(release.checksum_url)}" rel="noopener">SHA-256 checksum file</a>, and read the <a href="${esc(release.notes_url)}" rel="noopener">release notes</a> before installing.
-\t\t\t</p>
-\t\t\t<p>
-\t\t\t\tWant to test first without installing? <a href="${esc(release.sandbox_url)}" rel="noopener">Try Sagnis ${v} in Playground</a> in your browser, or browse all builds on the <a href="${GITHUB_RELEASES_URL}" rel="noopener">Releases page</a>.
-\t\t\t</p>
+\t\t\t<p style="overflow-wrap:anywhere">Build <code>${artifact}</code> · <a href="${esc(release.zip_url)}" rel="noopener"><code>${esc(zipName)}</code></a> · <a href="${esc(release.checksum_url)}" rel="noopener">SHA-256 checksum</a> · <a href="${esc(release.notes_url)}" rel="noopener">release notes</a>.</p>
+\t\t\t<p>Test in your browser with <a href="${esc(release.sandbox_url)}" rel="noopener">Try in Playground</a>, or browse <a href="${GITHUB_RELEASES_URL}" rel="noopener">all releases on GitHub</a>.</p>
 \t\t</div>
 \t\t<div>
-\t\t\t<h3>How alpha updates work</h3>
-\t\t\t<p>
-\t\t\t\tSagnis alpha core updates are manual on purpose so upstream WordPress.org cannot overwrite Sagnis. Download the Sagnis release ZIP and its <code>.sha256</code> file, verify the checksum, and replace core files while keeping <code>wp-content/</code> and <code>wp-config.php</code>.
-\t\t\t</p>
-\t\t\t<pre aria-label="Checksum verification command example"><code>shasum -a 256 -c ${zipName}.sha256</code></pre>
+\t\t\t<h3>How updates work on ${label}</h3>
+\t\t\t<p>For these Alpha/Beta builds, updates use verified manual ZIPs from your selected channel. WordPress.org core packages cannot overwrite this installation.</p>
+\t\t\t<p style="overflow-wrap:anywhere"><code>shasum -a 256 -c ${esc(zipName)}.sha256</code></p>
 \t\t</div>
 \t</div>
 \t<div class="boundary-box">
-\t\t<h3>Today’s early-alpha boundaries</h3>
+\t\t<h3>Current boundaries</h3>
 \t\t<ul>
-\t\t\t<li><strong>Language:</strong> English (<code>en_US</code>) only in early alpha builds. Native WordPress interface language packs are temporarily disabled in early alpha; restoring stock WordPress localization parity is planned for beta.1.</li>
-\t\t\t<li><strong>Site structure:</strong> single-site installation by default in early alpha builds.</li>
-\t\t\t<li><strong>Manual core updates:</strong> core auto-updates are off and upstream core replacement is disabled by design. Plugin and theme manual updates from WordPress.org remain enabled.</li>
+\t\t\t<li><strong>Language:</strong> core language packs work via <code>default</code>-domain files; Sagnis domains <code>sagnis</code> and <code>sagnis-admin</code> use normal English source fallback without a Sagnis locale catalog.</li>
+\t\t\t<li><strong>Site structure:</strong> single-site by default; standard plugins and themes from WordPress.org keep working with their own branding.</li>
+\t\t\t<li><strong>Policy:</strong> core auto-updates and WordPress.org core replacement are disabled; zero plugins are bundled.</li>
 \t\t</ul>
 \t</div>
-\t<p class="requirements">
-\t\t<strong>System requirements:</strong> standard WordPress hosting — PHP <strong>7.4</strong> or greater, and MySQL <strong>5.5.5</strong> or greater (or compatible MariaDB).
-\t</p>
+\t<p class="requirements"><strong>Compatibility baseline:</strong> WordPress <strong>${wp}</strong> compatibility · verify the SHA-256 checksum before installing.</p>
 </div>`;
 }
 

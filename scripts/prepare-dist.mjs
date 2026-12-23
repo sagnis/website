@@ -21,5 +21,8 @@ for (const file of ['index.html', '404.html', 'styles.css', 'CNAME', '.nojekyll'
 	if (fs.existsSync(from)) fs.copyFileSync(from, path.join(dist, file));
 }
 fs.cpSync(path.join(root, 'assets'), path.join(dist, 'assets'), { recursive: true });
+if (fs.existsSync(path.join(root, 'updates'))) {
+	fs.cpSync(path.join(root, 'updates'), path.join(dist, 'updates'), { recursive: true });
+}
 
 console.log('Prepared dist/ for GitHub Pages deployment.');

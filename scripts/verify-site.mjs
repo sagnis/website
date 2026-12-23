@@ -110,7 +110,7 @@ for (const key of ['zip_url', 'checksum_url', 'notes_url', 'sandbox_url']) {
 if (release.released) {
 	ok(typeof release.version === 'string' && release.version.length > 0, 'released release.json must specify version');
 	ok(typeof release.sha256 === 'string' && /^[a-f0-9]{64}$/.test(release.sha256), 'released release.json sha256 must be 64 lowercase hex chars');
-	ok(typeof release.tag === 'string' && release.tag === `v${release.version}`, 'released release.json tag must be v<version>');
+	ok(typeof release.tag === 'string' && release.tag === `v${release.artifact_version || release.version}`, 'released release.json tag must be v<version>');
 } else {
 	ok(release.released === false, 'release.json.released must be boolean true or false');
 }
@@ -158,7 +158,7 @@ for (const page of ['index.html', '404.html']) {
 					ok(html.includes(release[key]), `index.html must reference release.json ${key}`);
 				}
 				ok(statusBlock.includes(release.version), '#alpha-status release block must display the released version');
-				ok(statusBlock.includes(`shasum -a 256 -c sagnis-${release.version}.zip.sha256`), '#alpha-status checksum example must use exact versioned filename');
+				ok(statusBlock.includes(`shasum -a 256 -c sagnis-${release.artifact_version || release.version}.zip.sha256`), '#alpha-status checksum example must use exact versioned filename');
 			} else {
 				ok(ctaBlock.includes('href="https://github.com/sagnis/sagnis-dev/releases"'), 'Pre-release hero CTA must point to public Releases page');
 				ok(ctaBlock.includes('href="#improvements"'), 'Pre-release secondary CTA must point to #improvements');

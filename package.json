@@ -10,7 +10,7 @@
 		"og": "node scripts/generate-og-image.mjs",
 		"build": "node scripts/prepare-dist.mjs",
 		"verify": "node scripts/verify-site.mjs",
-		"test": "npm run verify && npm run build && node scripts/browser-smoke.mjs && node scripts/test-release-preview.mjs"
+		"test": "npm run verify && npm run build && node scripts/browser-smoke.mjs && node scripts/test-manual-feed.mjs && node scripts/test-release-preview.mjs"
 	},
 	"devDependencies": {
 		"playwright": "1.65.1"

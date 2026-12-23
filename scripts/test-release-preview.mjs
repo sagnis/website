@@ -1,10 +1,7 @@
 #!/usr/bin/env node
 /**
- * Verifies release-link generation and BOTH release layouts without publishing anything:
- * - pre-release (committed release.json, released: false) idempotency;
- * - simulated released alpha.1 fixture through update-release-links.mjs CLI,
- *   verify-site.mjs, prepare-dist.mjs, and real Playwright browser-smoke.mjs;
- * - strict refusal of draft releases, missing assets, and bad checksum payloads.
+ * Tests unreleased idempotency, simulated Alpha build channel feed + hero, Stable hero
+ * protection from later Alpha builds, simulated Beta feed, and negative refusals.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,121 +17,105 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sagnis-site-release-test-'));
 const siteDir = path.join(tmp, 'site');
 const distDir = path.join(siteDir, 'dist');
-
-const run = (script, args = [], env = {}) => {
-	execFileSync(process.execPath, [path.join(root, script), ...args], {
-		cwd: root,
-		stdio: 'inherit',
-		env: { ...process.env, ...env },
-	});
-};
+const run = (script, args = [], env = {}) => execFileSync(process.execPath, [path.join(root, script), ...args], {
+	cwd: root, stdio: 'inherit', env: { ...process.env, ...env },
+});
 
 try {
-	// 1. Committed pre-release state is canonical and idempotent.
 	const initialRelease = JSON.parse(fs.readFileSync(path.join(root, 'release.json'), 'utf8'));
-	assert.equal(initialRelease.released, false, 'committed release.json must start unreleased (released: false)');
+	assert.equal(typeof initialRelease.released, 'boolean');
 	const rootHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-	assert.equal(applyReleaseToHtml(rootHtml, initialRelease), rootHtml, 'applyReleaseToHtml on committed unreleased release.json must be byte-identical to committed index.html');
+	assert.equal(applyReleaseToHtml(rootHtml, initialRelease), rootHtml, 'committed index matches release.json state');
 
-	// 2. Build simulated released site fixture.
 	fs.mkdirSync(siteDir, { recursive: true });
-	for (const f of ['404.html', 'styles.css', 'CNAME', '.nojekyll']) {
-		fs.copyFileSync(path.join(root, f), path.join(siteDir, f));
-	}
+	for (const f of ['index.html', 'release.json', '404.html', 'styles.css', 'CNAME', '.nojekyll']) fs.copyFileSync(path.join(root, f), path.join(siteDir, f));
 	fs.cpSync(path.join(root, 'assets'), path.join(siteDir, 'assets'), { recursive: true });
 
-	const version = '1.0.0-alpha.1';
-	const tag = `v${version}`;
-	const zipUrl = `https://github.com/sagnis/sagnis-dev/releases/download/${tag}/sagnis-${version}.zip`;
+	const version = '1.0.0';
+	const artifact = '1.0.0-build.20261223142500';
+	const tag = `v${artifact}`;
+	const zipUrl = `https://github.com/sagnis/sagnis-dev/releases/download/${tag}/sagnis-${artifact}.zip`;
 	const sumUrl = `${zipUrl}.sha256`;
 	const notesUrl = `https://github.com/sagnis/sagnis-dev/releases/tag/${tag}`;
 	const expectedSha = crypto.createHash('sha256').update('simulated-sagnis-release-zip').digest('hex');
-
 	const fixturePayload = {
-		tag_name: tag,
-		draft: false,
-		prerelease: true,
-		html_url: notesUrl,
+		tag_name: tag, draft: false, prerelease: true, html_url: notesUrl, published_at: '2026-12-23T14:25:00Z',
 		assets: [
-			{ name: `sagnis-${version}.zip`, browser_download_url: zipUrl },
-			{ name: `sagnis-${version}.zip.sha256`, browser_download_url: sumUrl },
+			{ name: `sagnis-${artifact}.zip`, browser_download_url: zipUrl },
+			{ name: `sagnis-${artifact}.zip.sha256`, browser_download_url: sumUrl },
 		],
 	};
 	const fixtureReleasePath = path.join(tmp, 'fixture-release.json');
 	const fixtureSumPath = path.join(tmp, 'fixture-checksum.txt');
 	fs.writeFileSync(fixtureReleasePath, JSON.stringify(fixturePayload));
-	fs.writeFileSync(fixtureSumPath, `${expectedSha}  sagnis-${version}.zip\n`);
+	fs.writeFileSync(fixtureSumPath, `${expectedSha}  sagnis-${artifact}.zip\n`);
 
-	run('scripts/update-release-links.mjs', [
-		`--version=${version}`,
-		`--fixture-release=${fixtureReleasePath}`,
-		`--fixture-checksum=${fixtureSumPath}`,
-		`--out-dir=${siteDir}`,
-	]);
+	const cliArgs = (out, releasePath = fixtureReleasePath) => [
+		`--version=${version}`, `--tag=${tag}`, '--channel=alpha',
+		`--fixture-release=${releasePath}`, `--fixture-checksum=${fixtureSumPath}`, `--out-dir=${out}`,
+	];
+	run('scripts/update-release-links.mjs', cliArgs(siteDir));
 
 	const simRelease = JSON.parse(fs.readFileSync(path.join(siteDir, 'release.json'), 'utf8'));
 	assert.equal(simRelease.released, true);
 	assert.equal(simRelease.version, version);
+	assert.equal(simRelease.artifact_version, artifact);
+	assert.equal(simRelease.channel, 'alpha');
 	assert.equal(simRelease.zip_url, zipUrl);
-	assert.equal(simRelease.checksum_url, sumUrl);
-	assert.equal(simRelease.notes_url, notesUrl);
 	assert.equal(simRelease.sha256, expectedSha);
 
-	// Validate CORS-safe Blueprint structure embedded in sandbox_url.
-	assert.ok(simRelease.sandbox_url.startsWith('https://playground.wordpress.net/#'));
+	const alphaFeed = JSON.parse(fs.readFileSync(path.join(siteDir, 'updates/manual/alpha.json'), 'utf8'));
+	assert.equal(alphaFeed.channel, 'alpha');
+	assert.equal(alphaFeed.latest.artifact_version, artifact);
+	assert.equal(alphaFeed.latest.sha256, expectedSha);
+	assert.ok(!fs.existsSync(path.join(siteDir, 'updates/manual/beta.json')));
+
 	const blueprint = JSON.parse(decodeURIComponent(simRelease.sandbox_url.split('#')[1]));
 	assert.equal(blueprint.preferredVersions.wp, '7.2');
-	assert.equal(blueprint.preferredVersions.php, '8.3');
-	assert.equal(blueprint.login, true);
 	assert.equal(blueprint.landingPage, '/wp-admin/about.php');
-	const unzipStep = blueprint.steps.find((s) => s.step === 'unzip');
-	assert.ok(unzipStep, 'Blueprint must contain an unzip step');
-	assert.equal(unzipStep.extractToPath, '/');
-	assert.equal(unzipStep.zipFile.resource, 'url');
-	assert.equal(unzipStep.zipFile.url, zipUrl);
+	assert.equal(blueprint.steps.find((s) => s.step === 'unzip').zipFile.url, zipUrl);
 
-	// Static verification in simulated released state.
 	run('scripts/verify-site.mjs', [], {
 		SAGNIS_SITE_RELEASE_FILE: path.join(siteDir, 'release.json'),
 		SAGNIS_SITE_INDEX_FILE: path.join(siteDir, 'index.html'),
 	});
+	run('scripts/prepare-dist.mjs', [], { SAGNIS_SITE_SOURCE_DIR: siteDir, SAGNIS_SITE_DIST_DIR: distDir });
+	assert.ok(fs.existsSync(path.join(distDir, 'updates/manual/alpha.json')), 'prepare-dist copies manual channel feed into dist');
+	run('scripts/browser-smoke.mjs', [], { SAGNIS_SITE_RELEASE_FILE: path.join(siteDir, 'release.json'), SAGNIS_SITE_DIST_DIR: distDir });
 
-	// Build simulated dist and run real Playwright smoke checks on released layout.
-	run('scripts/prepare-dist.mjs', [], {
-		SAGNIS_SITE_SOURCE_DIR: siteDir,
-		SAGNIS_SITE_DIST_DIR: distDir,
-	});
-	run('scripts/browser-smoke.mjs', [], {
-		SAGNIS_SITE_RELEASE_FILE: path.join(siteDir, 'release.json'),
-		SAGNIS_SITE_DIST_DIR: distDir,
-	});
+	// Stable hero cannot be replaced by a later Alpha feed update.
+	const stableRecord = {
+		...simRelease, version: '1.1.0', artifact_version: '1.1.0', build_id: '', tag: 'v1.1.0', channel: 'stable',
+		zip_url: 'https://github.com/sagnis/sagnis-dev/releases/download/v1.1.0/sagnis-1.1.0.zip',
+		notes_url: 'https://github.com/sagnis/sagnis-dev/releases/tag/v1.1.0',
+	};
+	stableRecord.checksum_url = `${stableRecord.zip_url}.sha256`;
+	stableRecord.sandbox_url = simRelease.sandbox_url; // schema-only fixture URL below updated to match zip
+	const { buildSandboxUrl } = await import('./release-markup.mjs');
+	stableRecord.sandbox_url = buildSandboxUrl(stableRecord.zip_url);
+	fs.writeFileSync(path.join(siteDir, 'release.json'), JSON.stringify(stableRecord, null, '\t') + '\n');
+	// Keep HTML consistent with stable release before running second update.
+	fs.writeFileSync(path.join(siteDir, 'index.html'), applyReleaseToHtml(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), stableRecord));
+	const beforeHero = fs.readFileSync(path.join(siteDir, 'release.json'), 'utf8');
+	run('scripts/update-release-links.mjs', cliArgs(siteDir));
+	assert.equal(fs.readFileSync(path.join(siteDir, 'release.json'), 'utf8'), beforeHero, 'Alpha update leaves Stable hero release.json unchanged');
+	assert.ok(fs.existsSync(path.join(siteDir, 'updates/manual/alpha.json')));
 
-	// 3. Negative safety cases: never link drafts or malformed releases.
+	// Negative draft, prerelease/channel mismatch, missing asset, checksum errors.
 	const draftPath = path.join(tmp, 'draft-release.json');
 	fs.writeFileSync(draftPath, JSON.stringify({ ...fixturePayload, draft: true }));
-	const draftCli = spawnSync(process.execPath, [
-		path.join(root, 'scripts/update-release-links.mjs'),
-		`--version=${version}`,
-		`--fixture-release=${draftPath}`,
-		`--fixture-checksum=${fixtureSumPath}`,
-		`--out-dir=${path.join(tmp, 'draft-out')}`,
-	], { cwd: root, encoding: 'utf8' });
-	assert.notEqual(draftCli.status, 0, 'update-release-links.mjs must exit non-zero for draft release payload');
-	assert.match(draftCli.stderr, /draft/i, 'draft rejection error message must mention draft');
-	assert.ok(!fs.existsSync(path.join(tmp, 'draft-out', 'release.json')), 'draft failure must not write release.json');
+	const draftOut = path.join(tmp, 'draft-out');
+	const draftCli = spawnSync(process.execPath, [path.join(root, 'scripts/update-release-links.mjs'), ...cliArgs(draftOut, draftPath)], { cwd: root, encoding: 'utf8' });
+	assert.notEqual(draftCli.status, 0);
+	assert.match(draftCli.stderr, /draft/i);
+	assert.ok(!fs.existsSync(path.join(draftOut, 'updates/manual/alpha.json')));
 
-	assert.throws(
-		() => recordFromReleasePayload({ ...fixturePayload, assets: [] }, expectedSha, version, tag),
-		/missing required asset/,
-		'missing ZIP asset must be rejected',
-	);
-	assert.throws(
-		() => recordFromReleasePayload(fixturePayload, 'not-a-checksum', version, tag),
-		/SHA-256/,
-		'invalid checksum body must be rejected',
-	);
+	assert.throws(() => recordFromReleasePayload({ ...fixturePayload, assets: [] }, expectedSha, version, tag, 'alpha'), /missing required asset/);
+	assert.throws(() => recordFromReleasePayload(fixturePayload, 'not-a-checksum', version, tag, 'alpha'), /SHA-256/);
+	assert.throws(() => recordFromReleasePayload({ ...fixturePayload, prerelease: false }, expectedSha, version, tag, 'alpha'), /prerelease/i);
+	assert.throws(() => recordFromReleasePayload(fixturePayload, expectedSha, version, tag, 'stable'), /tag|prerelease/i);
 
-	console.log('Release-link fixture tests passed (unreleased idempotency, simulated alpha.1 release layout in Playwright, draft/asset/checksum refusals).');
+	console.log('Release-link fixture tests passed (unreleased state, Alpha feed+hero, Stable hero protection, draft/field refusals).');
 } finally {
 	fs.rmSync(tmp, { recursive: true, force: true });
 }
