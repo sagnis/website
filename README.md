@@ -77,9 +77,54 @@ What the updater does:
 
 Branches are `chore/release-<channel>-<full-tag>-links` (sanitized tag suffix). If org policy blocks Actions PR creation, the workflow pushes that branch and prints the manual compare URL in the job summary. Enable **Organization Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** to allow automatic PR creation.
 
-`prepare-dist.mjs` copies `release.json` and the entire `updates/` directory into `dist/`, so GitHub Pages serves all manual feed JSON files on deploy.
+`prepare-dist.mjs` copies `release.json` and the entire `updates/` directory into `dist/` (including `updates/builds/`, `updates/channels/`, `updates/manual/`, plus `.nojekyll`), so GitHub Pages serves all update metadata files on deploy.
 
-In #6, signed build manifests and exact-channel pointers live at `/updates/builds/` and `/updates/channels/` and are never written into these `/updates/manual/` endpoints.
+### Signed build manifests, channel pointers, and update modes (#93)
+
+Signed metadata endpoints are deployed alongside (never replacing) the unsigned manual feeds:
+
+- `/updates/builds/<artifact_version>.json` — immutable signed `release_manifest` envelope (exact byte-for-byte copy of official release asset `manifest.json` or of the backfilled mirror `<artifact_version>.json`).
+- `/updates/channels/alpha.json`, `/updates/channels/beta.json`, `/updates/channels/stable.json` — signed `channel_pointer` envelopes (exact byte-for-byte copies of release asset `channel-pointer.json`).
+- `/updates/channels/stable-<line>.json` — optional Stable maintenance-line pointer when `payload.line` is present (e.g. `stable-1.0.json`).
+- `/updates/manual/<channel>.json` — remains an unsigned manual feed forever so first-Alpha manual clients never misparse a signed envelope.
+
+**Rules enforced by `scripts/update-release-links.mjs` (`scripts/signed-metadata.mjs` pure helpers):**
+
+- Website never signs and never re-encodes JSON envelopes: it validates parsed fields for consistency (`schema_version: 1`, `key_id`, `signature`, `payload.type`, matching `version`/`artifact_version`/`build_id` between pointer and manifest, `channel`/`stage` equal and in `alpha|beta|stable`, canonical `manifest_url` and `package_url`), checks `manifest.json` payload `sha256` equals `.zip.sha256`, and writes the **raw Buffer bytes verbatim**. Ed25519 signatures are verified in `sagnis-dev` before/after publish and again by clients.
+- Official release must be non-draft (`draft: false`); in signed mode both signed assets must be present (partial sets or missing assets with `--require-signed` fail before any file is written).
+- Build manifests are immutable: if `updates/builds/<artifact_version>.json` already exists with **different bytes**, the run fails without overwriting or making partial writes. Byte-identical reruns are idempotent.
+- Pointers never regress: incoming sequence must be `>=` existing sequence (equal sequence with a changed target is refused), target version/build cannot regress on ordinary release updates (or mirror refreshes), and existing channel/line must match. For channels refreshed from the mirror, non-regression checks run against existing `updates/channels/<pointer-key>.json` too.
+- All validations run before any file is written. `release.json` hero CTA policy keeps #10's **Stable > Beta > Alpha** default priority and #9's explicit Alpha/Beta/not-stable/full-build labels; `prerelease` is derived from `channel` (`true` for alpha/beta, `false` for stable, matching GitHub's `prerelease` flag on those product releases).
+- The workflow stages `release.json`, `index.html`, and all of `updates/` (`git add release.json index.html updates/`) and runs the real Playground sandbox check for `mode=release` (preserving #11's sample-content/title verification via `verify-sandbox.mjs`).
+
+`update-release-links.yml` and the script support four modes (`release` default; `refresh` and `sync` are aliases):
+
+```bash
+# 1) Normal signed + manual release update (mode=release; signed assets auto-detected, or force with require_signed=true)
+gh workflow run update-release-links.yml --repo sagnis/website \
+  -f mode=release -f version=1.0.0 \
+  -f tag=v1.0.0-build.20261223142500 -f channel=alpha
+
+# 2) Backfill an immutable signed build manifest from the update-metadata mirror
+#    (writes ONLY updates/builds/<artifact_version>.json; never changes hero CTA, pointers, or manual feeds)
+gh workflow run update-release-links.yml --repo sagnis/website \
+  -f mode=backfill \
+  -f artifact_version=1.0.0-build.20261223202905
+
+# 3) Refresh/sync renewed channel pointers from the public update-metadata mirror
+#    (no cross-repo secret needed: mirror URLs are public HTTPS)
+gh workflow run update-release-links.yml --repo sagnis/website \
+  -f mode=refresh \
+  -f channels=alpha,beta,stable
+# Optional: also mirror immutable backfilled manifests in refresh mode via -f manifests=<artifact1>,<artifact2>
+```
+
+Public non-product mirror URLs (reserved `update-metadata` prerelease on `sagnis/sagnis-dev` — never product releases, never ZIPs):
+
+- Build manifest mirrors: `https://github.com/sagnis/sagnis-dev/releases/download/update-metadata/<artifact_version>.json` (byte-identical signed manifest bytes).
+- Pointer mirrors: `https://github.com/sagnis/sagnis-dev/releases/download/update-metadata/<pointer-key>-latest.json` (`alpha-latest.json`, `beta-latest.json`, `stable-latest.json`, `stable-<line>-latest.json`). Uploaded by `sagnis-dev` tooling with `--clobber` only after signature verification and strictly higher sequence.
+
+Pure helper functions (`runReleaseMode`, `runBackfillMode`, `runRefreshMode`) accept an injectable `fetchImpl` for unit tests; CLI fixture flags (`--fixture-release`, `--fixture-checksum`, `--fixture-manifest`, `--fixture-pointer`, `--fixture-dir`) support simulated released/backfilled states. Tests live in `scripts/test-signed-metadata.mjs` and run as part of `npm test`.
 
 ## License & attribution
 
