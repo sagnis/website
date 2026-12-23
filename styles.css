@@ -1,4 +1,5 @@
 :root {
+	color-scheme: light;
 	--forest: #2F5D3A;
 	--moss: #6F8F57;
 	--bark: #5A3E2B;
@@ -541,5 +542,177 @@ pre code {
 
 	.btn {
 		width: 100%;
+	}
+}
+
+/* Automatic dark mode following system/browser preference (no JavaScript) */
+@media (prefers-color-scheme: dark) {
+	:root {
+		color-scheme: dark;
+	}
+
+	body {
+		background-color: #241B15;
+		color: #F5F1E8;
+	}
+
+	h1,
+	h2,
+	h3 {
+		color: #FFFFFF;
+	}
+
+	a {
+		color: #BFE3B5;
+	}
+
+	a:hover {
+		color: #FFFFFF;
+	}
+
+	.site-header {
+		background-color: #1B140F;
+		border-bottom-color: #5A3E2B;
+	}
+
+	.brand-link {
+		color: #F5F1E8;
+	}
+
+	.brand-link picture {
+		display: inline-flex;
+	}
+
+	.brand-name {
+		color: #F5F1E8;
+	}
+
+	.site-nav a {
+		color: #BFE3B5;
+	}
+
+	.site-nav a:hover {
+		color: #FFFFFF;
+	}
+
+	.hero {
+		background-color: #2F5D3A;
+	}
+
+	.hero h1 {
+		color: #FFFFFF;
+	}
+
+	.hero-lead,
+	.hero-note {
+		color: #F5F1E8;
+	}
+
+	.hero-note strong {
+		color: #FFFFFF;
+	}
+
+	.btn-cream {
+		background-color: #F5F1E8;
+		border-color: #F5F1E8;
+		color: #3D2D22;
+	}
+
+	.btn-cream:hover {
+		background-color: #FFFFFF;
+		border-color: #FFFFFF;
+		color: #3D2D22;
+	}
+
+	.btn-outline-cream {
+		background-color: transparent;
+		border-color: #F5F1E8;
+		color: #F5F1E8;
+	}
+
+	.btn-outline-cream:hover {
+		background-color: #FFFFFF;
+		border-color: #FFFFFF;
+		color: #3D2D22;
+	}
+
+	.section-cream {
+		background-color: #241B15;
+		color: #F5F1E8;
+	}
+
+	.section-white {
+		background-color: #1B140F;
+		color: #F5F1E8;
+	}
+
+	.eyebrow,
+	.stage-tag {
+		color: #BFE3B5;
+	}
+
+	.section-lead {
+		color: #F5F1E8;
+	}
+
+	.card,
+	.card-cream,
+	.status-panel {
+		background-color: #3D2D22;
+		color: #F5F1E8;
+		border-color: #5A3E2B;
+	}
+
+	.card h3,
+	.status-panel h3,
+	.status-heading h2,
+	.boundary-box h3 {
+		color: #FFFFFF;
+	}
+
+	.card-note {
+		color: #F5F1E8;
+	}
+
+	.status-pill {
+		background-color: #1B140F;
+		color: #BFE3B5;
+		border-color: #BFE3B5;
+	}
+
+	.boundary-box {
+		background-color: #4A372A;
+		color: #F5F1E8;
+	}
+
+	.requirements {
+		color: #F5F1E8;
+	}
+
+	pre {
+		background-color: #1B140F;
+		border: 1px solid #5A3E2B;
+		color: #F5F1E8;
+	}
+
+	pre code {
+		color: #F5F1E8;
+	}
+
+	.site-footer {
+		background-color: #1B140F;
+		color: #F5F1E8;
+	}
+
+	.site-footer a {
+		color: #FFFFFF;
+	}
+
+	.site-footer a:hover {
+		color: #BFE3B5;
+	}
+
+	.trademark {
+		color: #F5F1E8;
 	}
 }

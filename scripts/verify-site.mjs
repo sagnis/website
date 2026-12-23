@@ -68,6 +68,12 @@ const pairs = [
 	['#F5F1E8', '#254D2F'],
 	['#F5F1E8', '#3D2D22'],
 	['#FFFFFF', '#3D2D22'],
+	['#F5F1E8', '#241B15'],
+	['#FFFFFF', '#241B15'],
+	['#BFE3B5', '#241B15'],
+	['#BFE3B5', '#3D2D22'],
+	['#BFE3B5', '#4A372A'],
+	['#BFE3B5', '#1B140F'],
 ];
 for (const [fg, bg] of pairs) {
 	ok(contrast(fg, bg) >= 4.5, `Palette pair ${fg} on ${bg} fails WCAG AA (${contrast(fg, bg).toFixed(2)}:1)`);
@@ -120,7 +126,7 @@ for (const page of ['index.html', '404.html']) {
 	}
 
 	// All local img/script/stylesheet/icon asset references exist on disk.
-	const srcs = [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)].map((m) => m[1]);
+	const srcs = [...html.matchAll(/\b(?:src|href|srcset)="([^"]+)"/g)].map((m) => m[1].split(/\s+/)[0]);
 	for (const src of srcs) {
 		if (/^(https?:|#|data:)/.test(src) || src === 'https://sagnis.org/') continue;
 		const clean = src.replace(/^\//, '');

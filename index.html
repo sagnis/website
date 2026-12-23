@@ -19,7 +19,8 @@
 	<meta name="twitter:title" content="Sagnis — An enhancement layer on top of WordPress Core">
 	<meta name="twitter:description" content="Improving WordPress in ways hooks and filters alone cannot reach, with compatibility for the broader WordPress ecosystem.">
 	<meta name="twitter:image" content="https://sagnis.org/assets/og-image.png">
-	<meta name="theme-color" content="#2F5D3A">
+	<meta name="theme-color" content="#2F5D3A" media="(prefers-color-scheme: light)">
+	<meta name="theme-color" content="#241B15" media="(prefers-color-scheme: dark)">
 	<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 	<link rel="alternate icon" href="assets/favicon.ico" type="image/x-icon">
 	<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
@@ -32,7 +33,7 @@
 	<header class="site-header">
 		<div class="container header-inner">
 			<a class="brand-link" href="https://sagnis.org/" aria-label="Sagnis home">
-				<img class="brand-icon" src="assets/sagnis-icon.svg" width="32" height="32" alt="">
+				<picture><source srcset="assets/sagnis-icon-white.svg" media="(prefers-color-scheme: dark)"><img class="brand-icon" src="assets/sagnis-icon.svg" width="32" height="32" alt=""></picture>
 				<span class="brand-name">Sagnis</span>
 			</a>
 			<nav class="site-nav" aria-label="Main navigation">

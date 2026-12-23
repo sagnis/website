@@ -46,8 +46,13 @@ const browser = await chromium.launch(launchOptions);
 const failures = [];
 
 try {
-	for (const vp of [{ width: 1280, height: 900 }, { width: 360, height: 800 }]) {
-		const context = await browser.newContext({ viewport: vp, deviceScaleFactor: 1 });
+	for (const vp of [
+		{ width: 1280, height: 900, colorScheme: 'light' },
+		{ width: 360, height: 800, colorScheme: 'light' },
+		{ width: 1280, height: 900, colorScheme: 'dark' },
+		{ width: 360, height: 800, colorScheme: 'dark' },
+	]) {
+		const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, colorScheme: vp.colorScheme, deviceScaleFactor: 1 });
 		const page = await context.newPage();
 		const external = [];
 		const failed = [];
@@ -67,7 +72,12 @@ try {
 		assert.equal(response.status(), 200, 'Home page must return HTTP 200');
 
 		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-		if (overflow > 1) failures.push(`Viewport ${vp.width}px: horizontal overflow of ${overflow}px`);
+		const currentIcon = await page.$eval('.brand-icon', (img) => img.currentSrc);
+		const expectedIconPart = vp.colorScheme === 'dark' ? 'sagnis-icon-white.svg' : 'sagnis-icon.svg';
+		if (!currentIcon.endsWith(expectedIconPart)) {
+			failures.push(`Viewport ${vp.width}px (${vp.colorScheme}): header icon resolved to ${currentIcon}, expected ${expectedIconPart}`);
+		}
+		if (overflow > 1) failures.push(`Viewport ${vp.width}px (${vp.colorScheme}): horizontal overflow of ${overflow}px`);
 
 		// Keyboard skip link must be first tab stop and visible when focused.
 		await page.keyboard.press('Tab');
@@ -78,7 +88,7 @@ try {
 			return { text: el.textContent.trim(), top: rect.top, outline: style.outlineStyle, boxShadow: style.boxShadow };
 		});
 		if (skipState.text !== 'Skip to content' || skipState.top < 0 || (skipState.outline === 'none' && skipState.boxShadow === 'none')) {
-			failures.push(`Viewport ${vp.width}px: skip link not properly visible/focused on first Tab: ${JSON.stringify(skipState)}`);
+			failures.push(`Viewport ${vp.width}px (${vp.colorScheme}): skip link not properly visible/focused on first Tab: ${JSON.stringify(skipState)}`);
 		}
 
 		// Focus visibility on hero primary CTA.
@@ -88,7 +98,7 @@ try {
 			return { outline: s.outlineStyle, boxShadow: s.boxShadow };
 		});
 		if (btnFocus.outline === 'none' && btnFocus.boxShadow === 'none') {
-			failures.push(`Viewport ${vp.width}px: primary button lacks visible keyboard focus indicator`);
+			failures.push(`Viewport ${vp.width}px (${vp.colorScheme}): primary button lacks visible keyboard focus indicator`);
 		}
 
 		// Computed contrast for every visible text-bearing element (solid backgrounds).
@@ -188,4 +198,4 @@ if (failures.length) {
 	console.error('Browser smoke check failed:\n- ' + failures.join('\n- '));
 	process.exit(1);
 }
-console.log('Browser smoke and accessibility checks passed (desktop 1280px, mobile 360px, zero external requests, computed contrast >= 4.5:1).');
+console.log('Browser smoke and accessibility checks passed (light & dark schemes at 1280px and 360px, zero external requests, computed contrast >= 4.5:1).');
