@@ -231,6 +231,17 @@ pre code {
 	font-size: 0.92rem;
 }
 
+.hero-release-links {
+	margin: 0.9rem 0 0;
+	color: var(--cream);
+	font-size: 0.95rem;
+}
+
+.hero-release-links a {
+	color: inherit;
+	font-weight: 600;
+}
+
 .hero-note strong {
 	color: var(--white);
 }

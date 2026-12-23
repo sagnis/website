@@ -16,7 +16,11 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dist = path.join(root, 'dist');
+const dist = process.env.SAGNIS_SITE_DIST_DIR ? path.resolve(process.env.SAGNIS_SITE_DIST_DIR) : path.join(root, 'dist');
+const releaseFile = process.env.SAGNIS_SITE_RELEASE_FILE
+	? path.resolve(process.env.SAGNIS_SITE_RELEASE_FILE)
+	: path.join(root, 'release.json');
+const release = JSON.parse(fs.readFileSync(releaseFile, 'utf8'));
 assert.ok(fs.existsSync(path.join(dist, 'index.html')), 'Run npm run build first to create dist/');
 
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
@@ -160,16 +164,31 @@ try {
 
 		if (vp.width === 1280) {
 			const primaryCta = await page.locator('a.btn-cream').evaluate((el) => ({ href: el.getAttribute('href'), rel: el.getAttribute('rel') || '' }));
-			if (primaryCta.href !== 'https://github.com/sagnis/sagnis-dev/releases') {
-				failures.push(`Primary hero CTA should point to public Releases URL (got ${primaryCta.href})`);
+			const expectedPrimary = release.released ? release.zip_url : 'https://github.com/sagnis/sagnis-dev/releases';
+			if (primaryCta.href !== expectedPrimary) {
+				failures.push(`Primary hero CTA should match release.json (expected ${expectedPrimary}, got ${primaryCta.href})`);
 			}
 			if (!primaryCta.rel.includes('noopener')) failures.push('Primary hero CTA external link should include rel="noopener"');
 
-			// Verify an internal anchor CTA navigates in-page without external requests.
-			await page.click('a.btn-outline-cream');
-			await page.waitForTimeout(100);
-			const hash = new URL(page.url()).hash;
-			if (hash !== '#improvements') failures.push(`Explore improvements CTA should scroll to #improvements (got ${hash})`);
+			if (release.released) {
+				const secondary = await page.locator('a.btn-outline-cream').evaluate((el) => ({ href: el.getAttribute('href'), rel: el.getAttribute('rel') || '' }));
+				if (secondary.href !== release.sandbox_url || !secondary.href.startsWith('https://playground.wordpress.net/')) {
+					failures.push(`Secondary CTA should point to release.json Playground sandbox URL (got ${secondary.href})`);
+				}
+				if (!secondary.rel.includes('noopener')) failures.push('Sandbox CTA should include rel="noopener"');
+				for (const [label, u] of [['release notes', release.notes_url], ['SHA-256 checksum', release.checksum_url]]) {
+					const found = await page.locator('a').evaluateAll((els, target) => els.some((el) => el.getAttribute('href') === target), u);
+					if (!found) failures.push(`Expected page link for ${label} (${u}) missing when released=true`);
+				}
+				const statusText = await page.locator('#alpha-status').innerText();
+				if (!statusText.includes(release.version)) failures.push(`#alpha-status should mention released version ${release.version}`);
+			} else {
+				// Pre-release only: verify internal anchor CTA navigates in-page without external requests.
+				await page.click('a.btn-outline-cream');
+				await page.waitForTimeout(100);
+				const hash = new URL(page.url()).hash;
+				if (hash !== '#improvements') failures.push(`Explore improvements CTA should scroll to #improvements (got ${hash})`);
+			}
 		}
 
 		if (external.length) failures.push(`External runtime requests made: ${external.join(', ')}`);

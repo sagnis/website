@@ -93,13 +93,44 @@ const ALLOWED_PUBLIC_LINKS = new Set([
 	'https://www.gnu.org/licenses/old-licenses/gpl-2.0.html',
 ]);
 
+// Release-driven links and CTA assertions from release.json (or SAGNIS_SITE_RELEASE_FILE override).
+const releaseFile = process.env.SAGNIS_SITE_RELEASE_FILE
+	? path.resolve(process.env.SAGNIS_SITE_RELEASE_FILE)
+	: path.join(root, 'release.json');
+const release = JSON.parse(fs.readFileSync(releaseFile, 'utf8'));
+const allowedLinks = new Set(ALLOWED_PUBLIC_LINKS);
+for (const key of ['zip_url', 'checksum_url', 'notes_url', 'sandbox_url']) {
+	const u = release[key];
+	if (u === null || u === undefined) continue;
+	ok(typeof u === 'string' && u.startsWith('https://'), `release.json ${key} must be an https URL`);
+	const host = new URL(u).host;
+	ok(host === 'github.com' || host === 'playground.wordpress.net', `release.json ${key} host must be github.com or playground.wordpress.net (got ${host})`);
+	allowedLinks.add(u);
+}
+if (release.released) {
+	ok(typeof release.version === 'string' && release.version.length > 0, 'released release.json must specify version');
+	ok(typeof release.sha256 === 'string' && /^[a-f0-9]{64}$/.test(release.sha256), 'released release.json sha256 must be 64 lowercase hex chars');
+	ok(typeof release.tag === 'string' && release.tag === `v${release.version}`, 'released release.json tag must be v<version>');
+} else {
+	ok(release.released === false, 'release.json.released must be boolean true or false');
+}
+
+const indexFileOverride = process.env.SAGNIS_SITE_INDEX_FILE
+	? path.resolve(process.env.SAGNIS_SITE_INDEX_FILE)
+	: null;
+
 for (const page of ['index.html', '404.html']) {
-	const html = read(page);
+	const html = page === 'index.html' && indexFileOverride
+		? fs.readFileSync(indexFileOverride, 'utf8')
+		: read(page);
 	ok(/^<!doctype html>/i.test(html.trim()), `${page} lacks doctype`);
 	ok(/<html lang="en">/.test(html), `${page} must declare lang="en"`);
 	ok(/<meta name="viewport"/.test(html), `${page} lacks viewport meta`);
 	ok(/<header\b/.test(html) && /<main\b/.test(html) && /<footer\b/.test(html), `${page} lacks semantic landmarks`);
 	ok(!/<script\b/i.test(html), `${page} should contain no scripts (dependency-free static page)`);
+	ok((html.match(/<div\b/g) || []).length === (html.match(/<\/div>/g) || []).length, `${page} has unbalanced <div> tags`);
+	ok((html.match(/<p\b/g) || []).length === (html.match(/<\/p>/g) || []).length, `${page} has unbalanced <p> tags`);
+	ok((html.match(/<section\b/g) || []).length === (html.match(/<\/section>/g) || []).length, `${page} has unbalanced <section> tags`);
 
 	if (page === 'index.html') {
 		ok((html.match(/<h1\b/g) || []).length === 1, 'index.html must have exactly one h1');
@@ -109,6 +140,31 @@ for (const page of ['index.html', '404.html']) {
 		}
 		ok(html.includes('https://sagnis.org/assets/og-image.png'), 'og:image must use absolute sagnis.org URL');
 		ok(html.includes('class="skip-link" href="#content"'), 'index.html must have a working skip link');
+
+		// Release CTA / status block consistency with release.json.
+		const ctaMatch = html.match(/<!-- release-cta:start -->([\s\S]*?)<!-- release-cta:end -->/);
+		const statusMatch = html.match(/<!-- release-status:start -->([\s\S]*?)<!-- release-status:end -->/);
+		ok(Boolean(ctaMatch) && Boolean(statusMatch), 'index.html must contain release-cta and release-status marker pairs');
+		if (ctaMatch && statusMatch) {
+			const ctaBlock = ctaMatch[1];
+			const statusBlock = statusMatch[1];
+			if (release.released) {
+				ok(ctaBlock.includes(`href="${release.zip_url}"`), 'Hero primary CTA must link directly to release.json zip_url');
+				ok(ctaBlock.includes(`Download Sagnis ${release.version}`), 'Hero primary CTA label must be Download Sagnis <version>');
+				ok(ctaBlock.includes(`href="${release.sandbox_url}"`), 'Hero block must include Try in Playground sandbox link from release.json');
+				ok(ctaBlock.includes(`href="${release.notes_url}"`), 'Hero block must include release notes link from release.json');
+				ok(ctaBlock.includes(`href="${release.checksum_url}"`), 'Hero block must include SHA-256 checksum link from release.json');
+				for (const key of ['zip_url', 'checksum_url', 'notes_url', 'sandbox_url']) {
+					ok(html.includes(release[key]), `index.html must reference release.json ${key}`);
+				}
+				ok(statusBlock.includes(release.version), '#alpha-status release block must display the released version');
+				ok(statusBlock.includes(`shasum -a 256 -c sagnis-${release.version}.zip.sha256`), '#alpha-status checksum example must use exact versioned filename');
+			} else {
+				ok(ctaBlock.includes('href="https://github.com/sagnis/sagnis-dev/releases"'), 'Pre-release hero CTA must point to public Releases page');
+				ok(ctaBlock.includes('href="#improvements"'), 'Pre-release secondary CTA must point to #improvements');
+				ok(!html.includes('sagnis-dev/releases/download/'), 'Pre-release index.html must not contain direct release download URLs');
+			}
+		}
 	}
 
 	// All id attributes and fragment links resolve.
@@ -120,7 +176,7 @@ for (const page of ['index.html', '404.html']) {
 		if (href.startsWith('#')) {
 			ok(ids.has(href.slice(1)), `${page} fragment ${href} targets a non-existent id`);
 		} else if (href.startsWith('https://')) {
-			ok(ALLOWED_PUBLIC_LINKS.has(href), `${page} links to unreviewed/unverified external URL: ${href}`);
+			ok(allowedLinks.has(href), `${page} links to unreviewed/unverified external URL: ${href}`);
 		} else if (href.startsWith('/')) {
 			const local = href.slice(1);
 			ok(fs.existsSync(path.join(root, local)), `${page} local href ${href} missing on disk`);
