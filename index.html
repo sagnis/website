@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Sagnis — An enhancement layer on top of WordPress Core</title>
+	<meta name="description" content="Sagnis is an enhancement layer on top of WordPress Core: improving WordPress in ways hooks and filters alone cannot reach, while keeping compatibility with the broader WordPress ecosystem.">
+	<link rel="canonical" href="https://sagnis.org/">
+	<meta property="og:type" content="website">
+	<meta property="og:site_name" content="Sagnis">
+	<meta property="og:title" content="Sagnis — An enhancement layer on top of WordPress Core">
+	<meta property="og:description" content="Improving WordPress in ways hooks and filters alone cannot reach, with compatibility for the broader WordPress ecosystem.">
+	<meta property="og:url" content="https://sagnis.org/">
+	<meta property="og:image" content="https://sagnis.org/assets/og-image.png">
+	<meta property="og:image:width" content="1200">
+	<meta property="og:image:height" content="630">
+	<meta property="og:image:alt" content="Sagnis logo and tagline: An enhancement layer on top of WordPress Core">
+	<meta name="twitter:card" content="summary_large_image">
+	<meta name="twitter:title" content="Sagnis — An enhancement layer on top of WordPress Core">
+	<meta name="twitter:description" content="Improving WordPress in ways hooks and filters alone cannot reach, with compatibility for the broader WordPress ecosystem.">
+	<meta name="twitter:image" content="https://sagnis.org/assets/og-image.png">
+	<meta name="theme-color" content="#2F5D3A">
+	<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+	<link rel="alternate icon" href="assets/favicon.ico" type="image/x-icon">
+	<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+	<link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png">
+	<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+	<a class="skip-link" href="#content">Skip to content</a>
+
+	<header class="site-header">
+		<div class="container header-inner">
+			<a class="brand-link" href="https://sagnis.org/" aria-label="Sagnis home">
+				<img class="brand-icon" src="assets/sagnis-icon.svg" width="32" height="32" alt="">
+				<span class="brand-name">Sagnis</span>
+			</a>
+			<nav class="site-nav" aria-label="Main navigation">
+				<a href="#improvements">Improvements</a>
+				<a href="#ecosystem">Compatibility</a>
+				<a href="#alpha-status">Alpha status</a>
+				<a href="#roadmap">Roadmap</a>
+				<a href="#community">Community</a>
+			</nav>
+		</div>
+	</header>
+
+	<main id="content" tabindex="-1">
+		<section class="hero" aria-labelledby="hero-title">
+			<div class="container hero-inner">
+				<img class="hero-logo" src="assets/sagnis-logo-white.svg" width="1536" height="1024" alt="Sàgnis logo">
+				<h1 id="hero-title">An enhancement layer on top of WordPress Core.</h1>
+				<p class="hero-lead">
+					Sagnis improves WordPress in ways that are not reachable through hooks and filters alone — packaged as a complete, tested release while maintaining compatibility with the broader WordPress ecosystem.
+				</p>
+				<div class="cta-row">
+					<a class="btn btn-cream" href="#alpha-status">Download coming soon</a>
+					<a class="btn btn-outline-cream" href="#improvements">Explore improvements</a>
+				</div>
+				<p class="hero-note">
+					Alpha track starting at <strong>1.0.0-alpha.1</strong> · WordPress <strong>7.2</strong> compatibility baseline · Open source under the GPL
+				</p>
+			</div>
+		</section>
+
+		<section class="section section-cream" id="improvements" aria-labelledby="improvements-title">
+			<div class="container">
+				<p class="eyebrow">What Sagnis does</p>
+				<h2 id="improvements-title">What improves today</h2>
+				<p class="section-lead">
+					Enhancing WordPress works in two directions: shipping improvements plugins cannot deliver on their own, and removing things that slow the platform or phone home unnecessarily. Visual branding is a side-effect of shipping our own release package — these are the changes you actually feel.
+				</p>
+				<div class="card-grid two-col">
+					<article class="card">
+						<h3>Cleaner and lighter by subtraction</h3>
+						<p>
+							Removing things is an enhancement. Sagnis clears out the Events and News dashboard widget and RSS fetches, browser upgrade nags, remote PHP/browser checks, upstream checksum lookups, and Hello Dolly.
+						</p>
+						<p>
+							That declutters wp-admin, cuts background HTTP requests on page loads and cron, and leaves room for features we build ourselves.
+						</p>
+					</article>
+
+					<article class="card">
+						<h3>Less data sent to WordPress.org</h3>
+						<p>
+							Requests to WordPress.org use a clean User-Agent with no site URL. Unnecessary endpoints — community events location lookups, Serve Happy, Browse Happy, core checksums — are blocked or replaced locally.
+						</p>
+						<p>
+							Plugin and theme update checks report only installed versions of WordPress.org items — no active-plugin lists, locales, or stats — and never report plugins or themes that update elsewhere.
+						</p>
+						<p class="card-note">
+							Honest scope: plugin and theme update checks and installs still connect to WordPress.org by design.
+						</p>
+					</article>
+
+					<article class="card">
+						<h3>Core updates stay under your control</h3>
+						<p>
+							Sagnis reports its own release version alongside the WordPress compatibility version, so you always know what is running. Upstream WordPress.org core updates and automatic core updates are disabled, so WordPress.org cannot overwrite Sagnis with stock WordPress.
+						</p>
+						<p>
+							During alpha and beta, core updates are installed manually from verified release ZIPs with SHA-256 checksums. Plugin and theme updates continue to work normally from WordPress.org.
+						</p>
+					</article>
+
+					<article class="card">
+						<h3>Core bug fixes without long waits</h3>
+						<p>
+							As an enhancement layer, Sagnis can fix WordPress core bugs whose upstream reports are stalled or unsolved rather than waiting indefinitely for an upstream release cycle.
+						</p>
+						<p>
+							Our development builds already guard a core update-check response edge case that could cause a fatal <code>array_walk</code> error. Fixes shipped by Sagnis keep standard plugin and theme hook contracts intact and are tracked to align with upstream once core resolves them.
+						</p>
+					</article>
+				</div>
+			</div>
+		</section>
+
+		<section class="section section-white" id="ecosystem" aria-labelledby="ecosystem-title">
+			<div class="container">
+				<div class="split">
+					<div>
+						<p class="eyebrow">Compatibility</p>
+						<h2 id="ecosystem-title">Built for the WordPress ecosystem</h2>
+						<p class="section-lead">
+							An enhancement layer only works if your existing tools keep working. Sagnis preserves standard WordPress internals and keeps the wider ecosystem compatible.
+						</p>
+					</div>
+					<ul class="feature-list">
+						<li><strong>Standard APIs and hooks:</strong> PHP function names, hook names, REST routes, options, capabilities, and database schema stay WordPress-compatible.</li>
+						<li><strong>Plugins and themes from WordPress.org keep their identity:</strong> installed plugins and themes keep their own names, slugs, and attribution. Bundled WordPress themes are unmodified.</li>
+						<li><strong>No pre-installed plugin bloat:</strong> Sagnis bundles zero plugins — install only what you choose from WordPress.org.</li>
+						<li><strong>Content and block compatibility:</strong> Gutenberg blocks and standard formats, including WordPress eXtended RSS (WXR) import/export, work as expected.</li>
+						<li><strong>Honest version reporting:</strong> <code>$wp_version</code> and the WordPress compatibility version reflect the underlying WordPress core (7.2 in early builds); Sagnis reports its own release version separately.</li>
+					</ul>
+				</div>
+			</div>
+		</section>
+
+		<section class="section section-cream" id="alpha-status" aria-labelledby="alpha-title">
+			<div class="container">
+				<div class="status-panel">
+					<div class="status-heading">
+						<p class="eyebrow">Alpha status</p>
+						<h2 id="alpha-title">Early alpha — public downloads coming soon</h2>
+						<span class="status-pill">Closed development phase</span>
+					</div>
+					<div class="status-grid">
+						<div>
+							<h3>Where to get Sagnis</h3>
+							<p>
+								Sagnis is currently in active early alpha development on a private GitHub repository. Public release downloads are <strong>coming soon</strong> — they will be published on this page once public releases are available. Until then, early builds are shared privately with testers and collaborators.
+							</p>
+							<p>
+								Want to watch progress or follow the project? See the <a href="#roadmap">roadmap below</a>, visit our <a href="https://github.com/sagnis" rel="noopener">GitHub organization page</a>, or follow <a href="https://github.com/sagnis/website" rel="noopener">website development</a> in the public open-source repo.
+							</p>
+						</div>
+						<div>
+							<h3>How alpha updates work</h3>
+							<p>
+								Sagnis alpha core updates are manual on purpose so upstream WordPress.org cannot overwrite Sagnis. When public builds are available, you download a Sagnis release ZIP and its <code>.sha256</code> file, verify the checksum, and replace core files while keeping <code>wp-content/</code> and <code>wp-config.php</code>.
+							</p>
+							<pre aria-label="Checksum verification command example"><code>shasum -a 256 -c sagnis-&lt;version&gt;.zip.sha256</code></pre>
+						</div>
+					</div>
+					<div class="boundary-box">
+						<h3>Today’s early-alpha boundaries</h3>
+						<ul>
+							<li><strong>Language:</strong> English (<code>en_US</code>) only in early alpha builds. Native WordPress interface language packs are temporarily disabled in early alpha; restoring stock WordPress localization parity is planned for beta.1.</li>
+							<li><strong>Site structure:</strong> single-site installation by default in early alpha builds.</li>
+							<li><strong>Manual core updates:</strong> core auto-updates are off and upstream core replacement is disabled by design. Plugin and theme manual updates from WordPress.org remain enabled.</li>
+						</ul>
+					</div>
+					<p class="requirements">
+						<strong>System requirements:</strong> standard WordPress hosting — PHP <strong>7.4</strong> or greater, and MySQL <strong>5.5.5</strong> or greater (or compatible MariaDB).
+					</p>
+				</div>
+			</div>
+		</section>
+
+		<section class="section section-white" id="roadmap" aria-labelledby="roadmap-title">
+			<div class="container">
+				<p class="eyebrow">Roadmap</p>
+				<h2 id="roadmap-title">On the way to 1.0</h2>
+				<p class="section-lead">
+					Alpha is just the starting point. Sagnis is building real features and architectural changes on top of WordPress Core across iterations. The items below are <strong>roadmap direction</strong> — they are not all shipped in early alpha builds today.
+				</p>
+				<div class="card-grid three-col">
+					<article class="card card-cream">
+						<p class="stage-tag">Alpha track</p>
+						<h3>A delivery framework that holds up</h3>
+						<p>
+							The early alpha track focuses on a reliable foundation: minimal core patches that re-apply cleanly to upstream WordPress, a tested early bootstrap, and clean update and privacy defaults.
+						</p>
+						<p class="card-note">Early alpha builds run in English (<code>en_US</code>) and single-site by default.</p>
+					</article>
+					<article class="card card-cream">
+						<p class="stage-tag">Beta.1 target</p>
+						<h3>Stock localization restored</h3>
+						<p>
+							Beta.1 brings back native WordPress interface localization and language-pack support that was temporarily disabled during MVP work, integrated safely so Sagnis-specific strings stay accurate.
+						</p>
+						<p class="card-note">This restores a stock WordPress capability we turned off for MVP speed.</p>
+					</article>
+					<article class="card card-cream">
+						<p class="stage-tag">On the road to 1.0</p>
+						<h3>Multisite and native multilinguality</h3>
+						<p>
+							Two flagship architectural goals guide Sagnis toward 1.0: <strong>multisite under the hood</strong> for every Sagnis install as its platform foundation, and <strong>native multilingual content</strong> built into the distribution without requiring a multilingual plugin.
+						</p>
+					</article>
+				</div>
+				<div class="roadmap-extra">
+					<h3>Other commitments along the way</h3>
+					<ul class="feature-list two-col-list">
+						<li><strong>Latest stable WordPress, promptly:</strong> Sagnis follows the latest stable WordPress core release as soon as possible, rebasing onto new upstream releases instead of becoming a stale fork.</li>
+						<li><strong>Real features on the way:</strong> additional capabilities built on top of WordPress Core as iterations progress, while keeping plugin, theme, block, and API compatibility.</li>
+						<li><strong>Performance and security wins:</strong> continued reduction of wasteful requests and hardening ideas such as Site Health checks that flag hidden administrator accounts or hidden plugins.</li>
+					</ul>
+				</div>
+			</div>
+		</section>
+
+		<section class="section section-cream" id="community" aria-labelledby="community-title">
+			<div class="container">
+				<div class="split">
+					<div>
+						<p class="eyebrow">Community &amp; governance</p>
+						<h2 id="community-title">Contribution-rooted governance</h2>
+						<p class="section-lead">
+							Once Sagnis gains traction and a contributor community, we plan to adopt a <strong>contribution-rooted governance model</strong>: the ability to make or influence project decisions is earned through a track record of being net-positive to the project.
+						</p>
+						<p>
+							Positive impact can take many forms — code, review, testing, issue triage, security work, documentation, and care for the community. Voice is earned by helping the project, not claimed through status or volume of noise. This is our intended direction for when the project reaches community scale, not an active voting system in today’s alpha.
+						</p>
+					</div>
+					<div class="resource-card card">
+						<h3>Follow Sagnis</h3>
+						<p>
+							Sagnis is open-source software under the GNU General Public License. While our main development repository is still private, these public destinations are open today:
+						</p>
+						<ul class="link-list">
+							<li><a href="https://github.com/sagnis">Sagnis on GitHub</a> — project organization profile</li>
+							<li><a href="https://github.com/sagnis/website">Website repository</a> — source for this landing page (HTML/CSS)</li>
+							<li><a href="https://github.com/sagnis/website/issues">Website issues</a> — report problems or suggest improvements to sagnis.org</li>
+						</ul>
+						<p class="card-note">
+							Main source code, release downloads, documentation, and security reporting links will be published here as soon as the main Sagnis repository and public releases open.
+						</p>
+					</div>
+				</div>
+			</div>
+		</section>
+	</main>
+
+	<footer class="site-footer">
+		<div class="container footer-inner">
+			<div class="footer-brand">
+				<img src="assets/sagnis-icon-white.svg" width="32" height="32" alt="" class="footer-icon">
+				<strong>Sagnis</strong>
+			</div>
+			<p>
+				&copy; 2026 Sagnis contributors. Sagnis is open-source software released under the <a href="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html" rel="noopener">GNU General Public License (GPL)</a>. Built on WordPress, an open-source publishing platform.
+			</p>
+			<p class="trademark">
+				WordPress is a registered trademark of the WordPress Foundation. Sagnis is an independent project and is not endorsed by, sponsored by, or affiliated with the WordPress Foundation.
+			</p>
+		</div>
+	</footer>
+</body>
+</html>

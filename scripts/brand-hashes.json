@@ -1,0 +1,22 @@
+{
+  "assets/sagnis-logo.svg": {
+    "sha256": "a5d302869d57c276d322faccbe21707dec77194bfe57162a32be78a447ecab44",
+    "canonicalSource": "branding/svg/sagnis-logo.svg"
+  },
+  "assets/sagnis-logo-white.svg": {
+    "sha256": "b0164e2ea6b8e4ba6670d1c54b0325c73c82a0944a7c23e15549045fc143206c",
+    "canonicalSource": "branding/svg/sagnis-logo-white.svg"
+  },
+  "assets/sagnis-icon.svg": {
+    "sha256": "32a288330cb998ce92bc5358ad619dbd165e7991313c58e6c1fa793d18b8db85",
+    "canonicalSource": "branding/svg/sagnis-icon.svg"
+  },
+  "assets/sagnis-icon-white.svg": {
+    "sha256": "f2774ed636fb3058c56ab38480b0a795d390941c7e0b7c538561efbf7d231536",
+    "canonicalSource": "branding/svg/sagnis-icon-white.svg"
+  },
+  "assets/favicon.svg": {
+    "sha256": "ab18b1aa409ac79be031576048f6adad5776950fd6295b5c8ab29f4f7cd176a6",
+    "canonicalSource": "branding/svg/favicon.svg"
+  }
+}

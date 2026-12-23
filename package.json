@@ -1,0 +1,17 @@
+{
+	"name": "sagnis-website",
+	"version": "1.0.0",
+	"private": true,
+	"description": "Static landing page for sagnis.org (GitHub Pages)",
+	"type": "module",
+	"scripts": {
+		"icons": "node scripts/build-icons.mjs",
+		"og": "node scripts/generate-og-image.mjs",
+		"build": "node scripts/prepare-dist.mjs",
+		"verify": "node scripts/verify-site.mjs",
+		"test": "npm run verify && npm run build && node scripts/browser-smoke.mjs"
+	},
+	"devDependencies": {
+		"playwright": "1.65.1"
+	}
+}
