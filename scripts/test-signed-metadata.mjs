@@ -11,8 +11,8 @@ import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { applyReleaseToHtml } from './release-markup.mjs';
-import { runReleaseMode, runBackfillMode, runRefreshMode } from './update-release-links.mjs';
+import { applyReleaseToHtml, validateReleaseRecord, effectiveUpdateMode } from './release-markup.mjs';
+import { runReleaseMode, runBackfillMode, runRefreshMode, recordFromReleasePayload, entryFromReleaseRecord } from './update-release-links.mjs';
 import { METADATA_MIRROR_BASE } from './signed-metadata.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -410,6 +410,69 @@ try {
 			`--fixture-manifest=${fxManifestPath}`, `--out-dir=${siteCliBf}`,
 		], { cwd: root, encoding: 'utf8' });
 		ok(cliBf.status === 0 && fs.readFileSync(path.join(siteCliBf, 'updates/builds', `${fx.artifact}.json`)).equals(fx.manifestBytes) && !fs.existsSync(path.join(siteCliBf, 'updates/channels')), `CLI backfill fixture mode succeeds (${cliBf.stderr})`);
+	}
+
+	// 9. Per-artifact update_mode: manual first build vs signed-native later build on same base 1.0.0 (#96).
+	{
+		const rootHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+		const committedRelease = JSON.parse(fs.readFileSync(path.join(root, 'release.json'), 'utf8'));
+
+		// Current committed first Alpha has no update_mode and renders manual copy unchanged.
+		ok(committedRelease.version === '1.0.0' && committedRelease.update_mode === undefined, 'committed release.json is base 1.0.0 without update_mode override');
+		ok(effectiveUpdateMode(committedRelease) === 'manual', 'absent update_mode defaults to manual');
+		const committedRendered = applyReleaseToHtml(rootHtml, committedRelease);
+		ok(committedRendered === rootHtml, 'applyReleaseToHtml on committed first Alpha is byte-identical (committed index.html stays manual)');
+		ok(committedRendered.includes('Manual verified ZIP updates') && committedRendered.includes('Alpha channel prerelease — not stable') && committedRendered.includes('1.0.0-build.20261223202905') && !committedRendered.includes('Signed native updates'), 'committed first Alpha renders manual wording and full build');
+
+		const explicitManualHtml = applyReleaseToHtml(rootHtml, { ...committedRelease, update_mode: 'manual' });
+		ok(explicitManualHtml === committedRendered, 'explicit update_mode=manual renders identically to absent update_mode');
+
+		// Same base 1.0.0, unsigned-only release payload -> record and feed entry update_mode manual.
+		const fxOld = makeBuildFixtures({ version: '1.0.0', artifact: '1.0.0-build.20261223202905', buildId: '20261223202905', channel: 'alpha' });
+		const manualPayloadOnly = {
+			...fxOld.releasePayload,
+			assets: fxOld.releasePayload.assets.filter((a) => a.name !== 'manifest.json' && a.name !== 'channel-pointer.json'),
+		};
+		const manualRec = recordFromReleasePayload(manualPayloadOnly, fxOld.checksumText, '1.0.0', fxOld.tag, 'alpha');
+		ok(manualRec.update_mode === 'manual' && entryFromReleaseRecord(manualRec).update_mode === 'manual', 'recordFromReleasePayload and entryFromReleaseRecord derive manual from unsigned-only assets');
+
+		// Later signed build on same base 1.0.0 -> signed-native in record and feed entry.
+		const fxNew = makeBuildFixtures({ version: '1.0.0', artifact: '1.0.0-build.20261225120000', buildId: '20261225120000', channel: 'alpha' });
+		const nativeRec = recordFromReleasePayload(fxNew.releasePayload, fxNew.checksumText, '1.0.0', fxNew.tag, 'alpha', { wp_version: '7.3' });
+		ok(nativeRec.update_mode === 'signed-native' && entryFromReleaseRecord(nativeRec).update_mode === 'signed-native', 'signed asset pair derives update_mode signed-native in record and feed entry');
+		ok(nativeRec.update_mode !== manualRec.update_mode && nativeRec.version === manualRec.version, 'two artifacts sharing base 1.0.0 have different update_mode (never inferred from base version)');
+
+		const nativeHtml = applyReleaseToHtml(rootHtml, nativeRec);
+		ok(nativeHtml.includes('Signed native updates · manual ZIP fallback'), 'signed-native hero and status include exact Signed native updates · manual ZIP fallback label');
+		ok(nativeHtml.includes('<strong>Alpha channel prerelease — not stable</strong>') && nativeHtml.includes('Full build:') && nativeHtml.includes(fxNew.artifact), 'signed-native prerelease keeps exact Alpha not-stable label and full build');
+		ok(nativeHtml.includes('WordPress <strong>7.3</strong>'), 'signed-native markup renders dynamic WordPress version from release record');
+		ok(nativeHtml.includes('opt-in and off by default') && nativeHtml.includes('sodium_compat') && nativeHtml.includes('Playground') && nativeHtml.includes('sodium'), 'signed-native copy covers opt-in auto updates off default and sodium/sodium_compat + Playground support');
+		ok(!nativeHtml.includes('Manual verified ZIP updates') && !nativeHtml.includes('updates use verified manual ZIPs') && !nativeHtml.includes('manual verified updates'), 'signed-native markup never claims manual-only updates');
+
+		// Full runReleaseMode simulation writes release.json/index.html that pass static site verification (links non-404).
+		const siteSn = path.join(tmp, 'case9-signed-native');
+		seedSite(siteSn, preReleaseInitial);
+		const snRes = await runReleaseMode({ version: fxNew.version, tag: fxNew.tag, channel: 'alpha', outDir: siteSn, fetchImpl: makeMockFetch(routesForRelease(fxNew)) });
+		ok(snRes.signed_deployed, 'signed-native simulation runReleaseMode deploys signed bytes');
+		const snRelease = JSON.parse(fs.readFileSync(path.join(siteSn, 'release.json'), 'utf8'));
+		const snFeed = JSON.parse(fs.readFileSync(path.join(siteSn, 'updates/manual/alpha.json'), 'utf8'));
+		ok(snRelease.update_mode === 'signed-native' && snFeed.latest.update_mode === 'signed-native', 'runReleaseMode persists update_mode signed-native to release.json and manual channel feed entry');
+		const verifyRun = spawnSync(process.execPath, [path.join(root, 'scripts/verify-site.mjs')], {
+			cwd: root,
+			encoding: 'utf8',
+			env: { ...process.env, SAGNIS_SITE_RELEASE_FILE: path.join(siteSn, 'release.json'), SAGNIS_SITE_INDEX_FILE: path.join(siteSn, 'index.html') },
+		});
+		ok(verifyRun.status === 0, `simulated signed-native site passes full static link/content verification (no 404/unreviewed links): ${verifyRun.stderr}`);
+
+		// Legacy unsigned runReleaseMode still writes update_mode manual.
+		const siteMan = path.join(tmp, 'case9-manual-run');
+		seedSite(siteMan, preReleaseInitial);
+		const manRes = await runReleaseMode({ version: fxOld.version, tag: fxOld.tag, channel: 'alpha', outDir: siteMan, fixtureRelease: (() => { const p = path.join(tmp, 'fx-old-release.json'); fs.writeFileSync(p, JSON.stringify(manualPayloadOnly)); return p; })(), fixtureChecksum: (() => { const p = path.join(tmp, 'fx-old-sum.txt'); fs.writeFileSync(p, fxOld.checksumText); return p; })() });
+		const manRelease = JSON.parse(fs.readFileSync(path.join(siteMan, 'release.json'), 'utf8'));
+		ok(manRes.signed_deployed === false && manRelease.update_mode === 'manual', 'unsigned runReleaseMode sets update_mode manual');
+
+		assert.throws(() => validateReleaseRecord({ ...nativeRec, update_mode: 'bogus-mode' }), /update_mode/);
+		ok(true, 'validateReleaseRecord rejects unknown update_mode value');
 	}
 
 	console.log(`Signed metadata publication tests passed (${checks} assertions).`);

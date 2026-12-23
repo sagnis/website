@@ -85,6 +85,12 @@ export function recordFromReleasePayload(payload, checksumText, version, tag, ch
 	if (!match) throw new Error(`Checksum asset ${expectedSumName} did not contain a valid 64-char SHA-256 digest.`);
 	const sha256 = match[1].toLowerCase();
 	const notesUrl = payload.html_url || `https://github.com/sagnis/sagnis-dev/releases/tag/${encodeURIComponent(tag)}`;
+	const manifestAsset = findAssetByName(payload, 'manifest.json');
+	const pointerAsset = findAssetByName(payload, 'channel-pointer.json');
+	// update_mode is per release artifact, never inferred from base version.
+	// Explicit upstream.update_mode (from runReleaseMode's verified signed-pair flow) wins;
+	// otherwise derive from whether both signed assets exist on the release payload.
+	const updateMode = upstream.update_mode || (manifestAsset && pointerAsset ? 'signed-native' : 'manual');
 
 	const record = {
 		version,
@@ -93,6 +99,7 @@ export function recordFromReleasePayload(payload, checksumText, version, tag, ch
 		tag,
 		channel,
 		prerelease: expectedPrerelease,
+		update_mode: updateMode,
 		released: true,
 		zip_url: zipAsset.browser_download_url,
 		sha256,
@@ -121,6 +128,7 @@ export function entryFromReleaseRecord(record) {
 		sha256: record.sha256,
 		notes_url: record.notes_url,
 		prerelease: record.channel !== 'stable',
+		update_mode: record.update_mode || 'manual',
 		wp_version: record.wp_version || '7.2',
 		wp_source_tag: record.wp_source_tag || '',
 		wp_source_commit: record.wp_source_commit || '',
@@ -279,6 +287,7 @@ export async function runReleaseMode(opts) {
 
 		// Populate CTA/feed upstream facts from the signed manifest payload (no raw branch fetch needed).
 		release = recordFromReleasePayload(payload, checksumText, version, tag, channel, {
+			update_mode: 'signed-native',
 			wp_version: manifestPayload.wp_version || manifestPayload.wp_compat || '7.2',
 			wp_source_tag: manifestPayload.wp_source_tag || '',
 			wp_source_commit: manifestPayload.wp_source_commit || '',
@@ -295,7 +304,7 @@ export async function runReleaseMode(opts) {
 			gutenberg_digest: 'sha256:2e154b7bbd746924678ca38aba4428b1caab61c9d6df7a444d4cc71abb73887c',
 		};
 		const upstream = opts.upstream ? opts.upstream : (opts.fixtureUpstream ? readJsonFile(opts.fixtureUpstream, 'fixture upstream') : (opts.fixtureRelease ? defaultUpstream : await fetchUpstreamLocks(tag, fetchImpl)));
-		release = recordFromReleasePayload(payload, checksumText, version, tag, channel, upstream);
+		release = recordFromReleasePayload(payload, checksumText, version, tag, channel, { ...upstream, update_mode: 'manual' });
 	}
 
 	const entry = entryFromReleaseRecord(release);

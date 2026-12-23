@@ -16,6 +16,18 @@ export const STATUS_END = '<!-- release-status:end -->';
 const GITHUB_RELEASES_URL = 'https://github.com/sagnis/sagnis-dev/releases';
 const GITHUB_RELEASES_BASE = 'https://github.com/sagnis/sagnis-dev/releases/download/';
 
+export const UPDATE_MODES = ['manual', 'signed-native'];
+
+/**
+ * Effective per-artifact update mode. Default when `update_mode` is absent is
+ * `'manual'`, so the committed first-Alpha release.json keeps manual-only copy.
+ * Never inferred from base version (two builds of 1.0.0 can differ in capability).
+ */
+export function effectiveUpdateMode(release) {
+	const mode = release && release.update_mode !== undefined && release.update_mode !== null ? release.update_mode : 'manual';
+	return mode === 'signed-native' ? 'signed-native' : 'manual';
+}
+
 /**
  * Escapes a string for safe insertion into an HTML text/attribute context.
  */
@@ -221,6 +233,9 @@ export function validateReleaseRecord(release) {
 	assert.equal(typeof release.sha256, 'string', 'released release.json must include sha256');
 	assert.match(release.sha256, /^[a-f0-9]{64}$/, 'sha256 must be lowercase 64-char hex');
 	assert.ok(typeof release.sandbox_url === 'string' && release.sandbox_url.startsWith('https://playground.wordpress.net/#'), 'sandbox_url must be Playground URL');
+	if (release.update_mode !== undefined && release.update_mode !== null) {
+		assert.ok(UPDATE_MODES.includes(release.update_mode), 'release.json update_mode must be manual or signed-native');
+	}
 	return release;
 }
 
@@ -245,9 +260,17 @@ function renderHeroInner(release) {
 	const wp = esc(release.wp_version || '7.2');
 	const buttonLabel = release.channel === 'stable' ? `Download Sagnis ${v}` : `Download Sagnis ${v} ${label}`;
 	const artifact = esc(release.artifact_version || release.version);
-	const stabilityNote = release.channel === 'stable'
-		? `Stable release · WordPress <strong>${wp}</strong> compatibility`
-		: `<strong>${label} channel prerelease — not stable</strong> · Full build: <code style="overflow-wrap:anywhere">${artifact}</code> · WordPress <strong>${wp}</strong> compatibility · Manual verified ZIP updates`;
+	const mode = effectiveUpdateMode(release);
+	let stabilityNote;
+	if (mode === 'signed-native') {
+		stabilityNote = release.channel === 'stable'
+			? `Stable release · WordPress <strong>${wp}</strong> compatibility · Signed native updates · manual ZIP fallback`
+			: `<strong>${label} channel prerelease — not stable</strong> · Full build: <code style="overflow-wrap:anywhere">${artifact}</code> · WordPress <strong>${wp}</strong> compatibility · Signed native updates · manual ZIP fallback`;
+	} else {
+		stabilityNote = release.channel === 'stable'
+			? `Stable release · WordPress <strong>${wp}</strong> compatibility`
+			: `<strong>${label} channel prerelease — not stable</strong> · Full build: <code style="overflow-wrap:anywhere">${artifact}</code> · WordPress <strong>${wp}</strong> compatibility · Manual verified ZIP updates`;
+	}
 	return `<div class="cta-row">
 \t<a class="btn btn-cream" href="${esc(release.zip_url)}" rel="noopener">${buttonLabel}</a>
 \t<a class="btn btn-outline-cream" href="${esc(release.sandbox_url)}" rel="noopener">Try in Playground</a>
@@ -299,7 +322,23 @@ function renderStatusInner(release) {
 	const zipName = `sagnis-${release.artifact_version || release.version}.zip`;
 	const heading = release.channel === 'stable' ? `Sagnis ${v} is available` : `Sagnis ${v} ${label} build ${artifact}`;
 	const eyebrow = release.channel === 'stable' ? `${label} release` : `${label} channel · prerelease`;
-	const pill = release.channel === 'stable' ? 'Stable release · manual verified updates' : `${label} channel · not stable · manual verified updates`;
+	const mode = effectiveUpdateMode(release);
+	const signedNative = mode === 'signed-native';
+	const pill = release.channel === 'stable'
+		? (signedNative ? 'Stable release · signed native updates' : 'Stable release · manual verified updates')
+		: `${label} channel · not stable · ${signedNative ? 'signed native updates' : 'manual verified updates'}`;
+	const updatesCardHtml = signedNative
+		? `<p><strong>Signed native updates · manual ZIP fallback.</strong> Sites subscribe to their exact <code>${esc(release.channel)}</code> channel and receive Ed25519-signed channel pointers and release manifests, with native one-click updates after signature, sequence, yank, and SHA-256 checks. Manual verified ZIP install remains available.</p>
+			<p>Sagnis automatic updates are <strong>opt-in and off by default</strong> (Stable auto-updates are patch-only on the same minor line). WordPress.org core packages cannot overwrite this installation, and plugin and theme updates stay independent.</p>
+			<p style="overflow-wrap:anywhere"><code>shasum -a 256 -c ${esc(zipName)}.sha256</code></p>`
+		: `<p>For these Alpha/Beta builds, updates use verified manual ZIPs from your selected channel. WordPress.org core packages cannot overwrite this installation.</p>
+			<p style="overflow-wrap:anywhere"><code>shasum -a 256 -c ${esc(zipName)}.sha256</code></p>`;
+	const policyItem = signedNative
+		? '<li><strong>Policy:</strong> WordPress.org core replacement, wp.org core checks, and wp.org auto-updates are blocked; Sagnis auto-updates are opt-in and off by default; zero plugins are bundled.</li>'
+		: '<li><strong>Policy:</strong> core auto-updates and WordPress.org core replacement are disabled; zero plugins are bundled.</li>';
+	const requirementsLine = signedNative
+		? `<p class="requirements"><strong>System requirements &amp; Sodium:</strong> PHP <strong>7.4</strong>+ and MySQL <strong>5.5.5</strong>+ (or compatible MariaDB) · WordPress <strong>${wp}</strong> compatibility · Native PHP <code>sodium</code> recommended for speed (~0.03 ms verify); WordPress bundled <code>sodium_compat</code> fallback is supported (~71 ms verify on Playground PHP.wasm), so signed updates also work in WordPress Playground. Verify SHA-256 before manual installs.</p>`
+		: `<p class="requirements"><strong>Compatibility baseline:</strong> WordPress <strong>${wp}</strong> compatibility · verify the SHA-256 checksum before installing.</p>`;
 	return `<div class="status-panel">
 \t<div class="status-heading">
 \t\t<p class="eyebrow">${eyebrow}</p>
@@ -314,8 +353,7 @@ function renderStatusInner(release) {
 \t\t</div>
 \t\t<div>
 \t\t\t<h3>How updates work on ${label}</h3>
-\t\t\t<p>For these Alpha/Beta builds, updates use verified manual ZIPs from your selected channel. WordPress.org core packages cannot overwrite this installation.</p>
-\t\t\t<p style="overflow-wrap:anywhere"><code>shasum -a 256 -c ${esc(zipName)}.sha256</code></p>
+\t\t\t${updatesCardHtml}
 \t\t</div>
 \t</div>
 \t<div class="boundary-box">
@@ -323,10 +361,10 @@ function renderStatusInner(release) {
 \t\t<ul>
 \t\t\t<li><strong>Language:</strong> core language packs work via <code>default</code>-domain files; Sagnis domains <code>sagnis</code> and <code>sagnis-admin</code> use normal English source fallback without a Sagnis locale catalog.</li>
 \t\t\t<li><strong>Site structure:</strong> single-site by default; standard plugins and themes from WordPress.org keep working with their own branding.</li>
-\t\t\t<li><strong>Policy:</strong> core auto-updates and WordPress.org core replacement are disabled; zero plugins are bundled.</li>
+\t\t\t${policyItem}
 \t\t</ul>
 \t</div>
-\t<p class="requirements"><strong>Compatibility baseline:</strong> WordPress <strong>${wp}</strong> compatibility · verify the SHA-256 checksum before installing.</p>
+\t${requirementsLine}
 </div>`;
 }
 
