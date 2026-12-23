@@ -159,10 +159,17 @@ try {
 		}
 
 		if (vp.width === 1280) {
-			await page.click('a.btn-cream');
+			const primaryCta = await page.locator('a.btn-cream').evaluate((el) => ({ href: el.getAttribute('href'), rel: el.getAttribute('rel') || '' }));
+			if (primaryCta.href !== 'https://github.com/sagnis/sagnis-dev/releases') {
+				failures.push(`Primary hero CTA should point to public Releases URL (got ${primaryCta.href})`);
+			}
+			if (!primaryCta.rel.includes('noopener')) failures.push('Primary hero CTA external link should include rel="noopener"');
+
+			// Verify an internal anchor CTA navigates in-page without external requests.
+			await page.click('a.btn-outline-cream');
 			await page.waitForTimeout(100);
 			const hash = new URL(page.url()).hash;
-			if (hash !== '#alpha-status') failures.push(`Download coming soon CTA should scroll to #alpha-status (got ${hash})`);
+			if (hash !== '#improvements') failures.push(`Explore improvements CTA should scroll to #improvements (got ${hash})`);
 		}
 
 		if (external.length) failures.push(`External runtime requests made: ${external.join(', ')}`);

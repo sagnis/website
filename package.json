@@ -2,6 +2,7 @@
 	"name": "sagnis-website",
 	"version": "1.0.0",
 	"private": true,
+	"license": "GPL-2.0-or-later",
 	"description": "Static landing page for sagnis.org (GitHub Pages)",
 	"type": "module",
 	"scripts": {
