@@ -102,16 +102,20 @@ function renderHeroInner(release) {
 	const v = esc(release.version);
 	const label = esc(channelLabel(release));
 	const wp = esc(release.wp_version || '7.2');
-	const prereleaseText = release.channel === 'stable' ? 'stable release' : `${label} channel prerelease build`;
+	const buttonLabel = release.channel === 'stable' ? `Download Sagnis ${v}` : `Download Sagnis ${v} ${label}`;
+	const artifact = esc(release.artifact_version || release.version);
+	const stabilityNote = release.channel === 'stable'
+		? `Stable release · WordPress <strong>${wp}</strong> compatibility`
+		: `<strong>${label} channel prerelease — not stable</strong> · Full build: <code style="overflow-wrap:anywhere">${artifact}</code> · WordPress <strong>${wp}</strong> compatibility · Manual verified ZIP updates`;
 	return `<div class="cta-row">
-\t<a class="btn btn-cream" href="${esc(release.zip_url)}" rel="noopener">Download Sagnis ${v}</a>
+\t<a class="btn btn-cream" href="${esc(release.zip_url)}" rel="noopener">${buttonLabel}</a>
 \t<a class="btn btn-outline-cream" href="${esc(release.sandbox_url)}" rel="noopener">Try in Playground</a>
 </div>
 <p class="hero-release-links">
 \t<a href="${esc(release.notes_url)}" rel="noopener">Release notes</a> · <a href="${esc(release.checksum_url)}" rel="noopener">SHA-256 checksum</a>
 </p>
-<p class="hero-note" style="overflow-wrap:anywhere">
-\tSagnis <strong>${v}</strong> · ${label} channel · ${prereleaseText} · WordPress <strong>${wp}</strong> compatibility
+<p class="hero-note" style="overflow-wrap:anywhere; font-weight:600">
+\t${stabilityNote}
 </p>`;
 }
 
@@ -152,12 +156,14 @@ function renderStatusInner(release) {
 	const label = esc(channelLabel(release));
 	const wp = esc(release.wp_version || '7.2');
 	const zipName = `sagnis-${release.artifact_version || release.version}.zip`;
-	const heading = release.channel === 'stable' ? `Sagnis ${v} is available` : `Sagnis ${v} — ${label} channel build is available`;
+	const heading = release.channel === 'stable' ? `Sagnis ${v} is available` : `Sagnis ${v} ${label} build ${artifact}`;
+	const eyebrow = release.channel === 'stable' ? `${label} release` : `${label} channel · prerelease`;
+	const pill = release.channel === 'stable' ? 'Stable release · manual verified updates' : `${label} channel · not stable · manual verified updates`;
 	return `<div class="status-panel">
 \t<div class="status-heading">
-\t\t<p class="eyebrow">${label} channel status</p>
-\t\t<h2 id="alpha-title">${heading}</h2>
-\t\t<span class="status-pill">${label} channel · ${release.channel === 'stable' ? 'Stable' : 'Prerelease'} · manual verified updates</span>
+\t\t<p class="eyebrow">${eyebrow}</p>
+\t\t<h2 id="alpha-title" style="overflow-wrap:anywhere">${heading}</h2>
+\t\t<span class="status-pill">${pill}</span>
 \t</div>
 \t<div class="status-grid">
 \t\t<div>
