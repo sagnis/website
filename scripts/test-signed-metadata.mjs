@@ -417,15 +417,27 @@ try {
 		const rootHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 		const committedRelease = JSON.parse(fs.readFileSync(path.join(root, 'release.json'), 'utf8'));
 
-		// Current committed first Alpha has no update_mode and renders manual copy unchanged.
-		ok(committedRelease.version === '1.0.0' && committedRelease.update_mode === undefined, 'committed release.json is base 1.0.0 without update_mode override');
-		ok(effectiveUpdateMode(committedRelease) === 'manual', 'absent update_mode defaults to manual');
+		// Committed release.json and index.html must stay internally consistent in either mode (manual or signed-native).
+		validateReleaseRecord(committedRelease);
+		const committedMode = effectiveUpdateMode(committedRelease);
+		ok(committedMode === 'manual' || committedMode === 'signed-native', `committed release.json has valid effective update_mode (${committedMode})`);
 		const committedRendered = applyReleaseToHtml(rootHtml, committedRelease);
-		ok(committedRendered === rootHtml, 'applyReleaseToHtml on committed first Alpha is byte-identical (committed index.html stays manual)');
-		ok(committedRendered.includes('Manual verified ZIP updates') && committedRendered.includes('Alpha channel prerelease — not stable') && committedRendered.includes('1.0.0-build.20261223202905') && !committedRendered.includes('Signed native updates'), 'committed first Alpha renders manual wording and full build');
+		ok(committedRendered === rootHtml, 'applyReleaseToHtml on committed release.json is byte-identical to committed index.html');
+		ok(committedRendered.includes(committedRelease.artifact_version), 'committed index.html renders its exact full build');
+		if (committedMode === 'manual') {
+			ok(committedRendered.includes('Manual verified ZIP updates') && !committedRendered.includes('Signed native updates'), 'committed manual build renders manual wording without signed-native claim');
+		} else {
+			ok(committedRendered.includes('Signed native updates · manual ZIP fallback') && !committedRendered.includes('Manual verified ZIP updates'), 'committed signed-native build renders signed-native wording without manual-only claim');
+		}
 
-		const explicitManualHtml = applyReleaseToHtml(rootHtml, { ...committedRelease, update_mode: 'manual' });
-		ok(explicitManualHtml === committedRendered, 'explicit update_mode=manual renders identically to absent update_mode');
+		// Absent update_mode on a legacy record defaults to manual regardless of which build is currently committed.
+		const legacyManual = { ...committedRelease };
+		delete legacyManual.update_mode;
+		ok(effectiveUpdateMode(legacyManual) === 'manual', 'absent update_mode defaults to manual');
+		const legacyManualHtml = applyReleaseToHtml(rootHtml, legacyManual);
+		ok(legacyManualHtml.includes('Manual verified ZIP updates') && !legacyManualHtml.includes('Signed native updates'), 'legacy manual record (absent update_mode) renders manual wording from any committed markup');
+		const explicitManualHtml = applyReleaseToHtml(rootHtml, { ...legacyManual, update_mode: 'manual' });
+		ok(explicitManualHtml === legacyManualHtml, 'explicit update_mode=manual renders identically to absent update_mode');
 
 		// Same base 1.0.0, unsigned-only release payload -> record and feed entry update_mode manual.
 		const fxOld = makeBuildFixtures({ version: '1.0.0', artifact: '1.0.0-build.20261223202905', buildId: '20261223202905', channel: 'alpha' });

@@ -20,8 +20,9 @@ export const UPDATE_MODES = ['manual', 'signed-native'];
 
 /**
  * Effective per-artifact update mode. Default when `update_mode` is absent is
- * `'manual'`, so the committed first-Alpha release.json keeps manual-only copy.
- * Never inferred from base version (two builds of 1.0.0 can differ in capability).
+ * `'manual'` for legacy records (e.g. the first manual-only Alpha). Newer signed
+ * builds set `update_mode: 'signed-native'` explicitly. Never inferred from base
+ * version (two builds of 1.0.0 can differ in capability).
  */
 export function effectiveUpdateMode(release) {
 	const mode = release && release.update_mode !== undefined && release.update_mode !== null ? release.update_mode : 'manual';
