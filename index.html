@@ -56,11 +56,14 @@
 				</p>
 				<!-- release-cta:start -->
 				<div class="cta-row">
-					<a class="btn btn-cream" href="https://github.com/sagnis/sagnis-dev/releases" rel="noopener">View releases on GitHub</a>
-					<a class="btn btn-outline-cream" href="#improvements">Explore improvements</a>
+					<a class="btn btn-cream" href="https://github.com/sagnis/sagnis-dev/releases/download/v1.0.0-build.20261223202905/sagnis-1.0.0-build.20261223202905.zip" rel="noopener">Download Sagnis 1.0.0</a>
+					<a class="btn btn-outline-cream" href="https://playground.wordpress.net/#%7B%22%24schema%22%3A%22https%3A%2F%2Fplayground.wordpress.net%2Fblueprint-schema.json%22%2C%22preferredVersions%22%3A%7B%22wp%22%3A%227.2%22%2C%22php%22%3A%228.3%22%7D%2C%22login%22%3Atrue%2C%22landingPage%22%3A%22%2Fwp-admin%2Fabout.php%22%2C%22steps%22%3A%5B%7B%22step%22%3A%22unzip%22%2C%22zipFile%22%3A%7B%22resource%22%3A%22url%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fsagnis%2Fsagnis-dev%2Freleases%2Fdownload%2Fv1.0.0-build.20261223202905%2Fsagnis-1.0.0-build.20261223202905.zip%22%7D%2C%22extractToPath%22%3A%22%2F%22%7D%5D%7D" rel="noopener">Try in Playground</a>
 				</div>
-				<p class="hero-note">
-					Alpha track starting with product <strong>1.0.0</strong> builds · WordPress <strong>7.2</strong> compatibility baseline · Open source under GPL-2.0-or-later
+				<p class="hero-release-links">
+					<a href="https://github.com/sagnis/sagnis-dev/releases/tag/v1.0.0-build.20261223202905" rel="noopener">Release notes</a> · <a href="https://github.com/sagnis/sagnis-dev/releases/download/v1.0.0-build.20261223202905/sagnis-1.0.0-build.20261223202905.zip.sha256" rel="noopener">SHA-256 checksum</a>
+				</p>
+				<p class="hero-note" style="overflow-wrap:anywhere">
+					Sagnis <strong>1.0.0</strong> · Alpha channel · Alpha channel prerelease build · WordPress <strong>7.2</strong> compatibility
 				</p>
 				<!-- release-cta:end -->
 			</div>
@@ -146,31 +149,31 @@
 				<!-- release-status:start -->
 				<div class="status-panel">
 					<div class="status-heading">
-						<p class="eyebrow">Alpha status</p>
-						<h2 id="alpha-title">Early alpha — first build coming soon</h2>
-						<span class="status-pill">Open development · pre-release</span>
+						<p class="eyebrow">Alpha channel status</p>
+						<h2 id="alpha-title">Sagnis 1.0.0 — Alpha channel build is available</h2>
+						<span class="status-pill">Alpha channel · Prerelease · manual verified updates</span>
 					</div>
 					<div class="status-grid">
 						<div>
-							<h3>Where to get Sagnis</h3>
-							<p>The Sagnis development repository is public on <a href="https://github.com/sagnis/sagnis-dev" rel="noopener">GitHub</a>. The first official Alpha-channel build will be linked here after publication and public checksum verification.</p>
-							<p>Until then, build from source with the <a href="https://github.com/sagnis/sagnis-dev/blob/main/SAGNIS.md" rel="noopener">build guide</a> or browse the <a href="https://github.com/sagnis/sagnis-dev/releases" rel="noopener">Releases page</a>.</p>
+							<h3>Download Sagnis 1.0.0</h3>
+							<p style="overflow-wrap:anywhere">Build <code>1.0.0-build.20261223202905</code> · <a href="https://github.com/sagnis/sagnis-dev/releases/download/v1.0.0-build.20261223202905/sagnis-1.0.0-build.20261223202905.zip" rel="noopener"><code>sagnis-1.0.0-build.20261223202905.zip</code></a> · <a href="https://github.com/sagnis/sagnis-dev/releases/download/v1.0.0-build.20261223202905/sagnis-1.0.0-build.20261223202905.zip.sha256" rel="noopener">SHA-256 checksum</a> · <a href="https://github.com/sagnis/sagnis-dev/releases/tag/v1.0.0-build.20261223202905" rel="noopener">release notes</a>.</p>
+							<p>Test in your browser with <a href="https://playground.wordpress.net/#%7B%22%24schema%22%3A%22https%3A%2F%2Fplayground.wordpress.net%2Fblueprint-schema.json%22%2C%22preferredVersions%22%3A%7B%22wp%22%3A%227.2%22%2C%22php%22%3A%228.3%22%7D%2C%22login%22%3Atrue%2C%22landingPage%22%3A%22%2Fwp-admin%2Fabout.php%22%2C%22steps%22%3A%5B%7B%22step%22%3A%22unzip%22%2C%22zipFile%22%3A%7B%22resource%22%3A%22url%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fsagnis%2Fsagnis-dev%2Freleases%2Fdownload%2Fv1.0.0-build.20261223202905%2Fsagnis-1.0.0-build.20261223202905.zip%22%7D%2C%22extractToPath%22%3A%22%2F%22%7D%5D%7D" rel="noopener">Try in Playground</a>, or browse <a href="https://github.com/sagnis/sagnis-dev/releases" rel="noopener">all releases on GitHub</a>.</p>
 						</div>
 						<div>
-							<h3>How Alpha updates work</h3>
-							<p>In the first Alpha builds, updates are manual verified ZIPs from your selected channel feed. Verify SHA-256 and keep <code>wp-config.php</code> and <code>wp-content/</code> intact.</p>
-							<pre aria-label="Checksum verification command example"><code>shasum -a 256 -c sagnis-&lt;artifact-version&gt;.zip.sha256</code></pre>
+							<h3>How updates work on Alpha</h3>
+							<p>For these Alpha/Beta builds, updates use verified manual ZIPs from your selected channel. WordPress.org core packages cannot overwrite this installation.</p>
+							<p style="overflow-wrap:anywhere"><code>shasum -a 256 -c sagnis-1.0.0-build.20261223202905.zip.sha256</code></p>
 						</div>
 					</div>
 					<div class="boundary-box">
-						<h3>Early-Alpha boundaries</h3>
+						<h3>Current boundaries</h3>
 						<ul>
-							<li><strong>Language:</strong> standard WordPress core language packs are available; Sagnis strings use the <code>sagnis</code> and <code>sagnis-admin</code> domains and fall back to English source strings when a Sagnis catalog is absent.</li>
-							<li><strong>Site structure:</strong> single-site by default (<code>en_US</code> preselected, language selectable).</li>
-							<li><strong>Core updates:</strong> WordPress.org core replacement is blocked and automatic core updates are off; plugin and theme updates from WordPress.org remain enabled.</li>
+							<li><strong>Language:</strong> core language packs work via <code>default</code>-domain files; Sagnis domains <code>sagnis</code> and <code>sagnis-admin</code> use normal English source fallback without a Sagnis locale catalog.</li>
+							<li><strong>Site structure:</strong> single-site by default; standard plugins and themes from WordPress.org keep working with their own branding.</li>
+							<li><strong>Policy:</strong> core auto-updates and WordPress.org core replacement are disabled; zero plugins are bundled.</li>
 						</ul>
 					</div>
-					<p class="requirements"><strong>System requirements:</strong> standard WordPress hosting — PHP <strong>7.4</strong> or greater, and MySQL <strong>5.5.5</strong> or greater (or compatible MariaDB).</p>
+					<p class="requirements"><strong>Compatibility baseline:</strong> WordPress <strong>7.2</strong> compatibility · verify the SHA-256 checksum before installing.</p>
 				</div>
 				<!-- release-status:end -->
 			</div>

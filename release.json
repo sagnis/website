@@ -1,10 +1,19 @@
 {
-	"version": null,
-	"tag": null,
-	"released": false,
-	"zip_url": null,
-	"sha256": null,
-	"checksum_url": null,
-	"notes_url": null,
-	"sandbox_url": null
+	"version": "1.0.0",
+	"artifact_version": "1.0.0-build.20261223202905",
+	"build_id": "20261223202905",
+	"tag": "v1.0.0-build.20261223202905",
+	"channel": "alpha",
+	"released": true,
+	"zip_url": "https://github.com/sagnis/sagnis-dev/releases/download/v1.0.0-build.20261223202905/sagnis-1.0.0-build.20261223202905.zip",
+	"sha256": "fbb0d5d191bed1941e0dac6f69d49668bd256117fae5c45be162bcfb365d8960",
+	"checksum_url": "https://github.com/sagnis/sagnis-dev/releases/download/v1.0.0-build.20261223202905/sagnis-1.0.0-build.20261223202905.zip.sha256",
+	"notes_url": "https://github.com/sagnis/sagnis-dev/releases/tag/v1.0.0-build.20261223202905",
+	"sandbox_url": "https://playground.wordpress.net/#%7B%22%24schema%22%3A%22https%3A%2F%2Fplayground.wordpress.net%2Fblueprint-schema.json%22%2C%22preferredVersions%22%3A%7B%22wp%22%3A%227.2%22%2C%22php%22%3A%228.3%22%7D%2C%22login%22%3Atrue%2C%22landingPage%22%3A%22%2Fwp-admin%2Fabout.php%22%2C%22steps%22%3A%5B%7B%22step%22%3A%22unzip%22%2C%22zipFile%22%3A%7B%22resource%22%3A%22url%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fsagnis%2Fsagnis-dev%2Freleases%2Fdownload%2Fv1.0.0-build.20261223202905%2Fsagnis-1.0.0-build.20261223202905.zip%22%7D%2C%22extractToPath%22%3A%22%2F%22%7D%5D%7D",
+	"wp_version": "7.2",
+	"wp_source_tag": "7.2.0",
+	"wp_source_commit": "790d8bafc313b3d151e7bb8f0e87749a56c2038e",
+	"gutenberg_commit": "616b106293ce00eda335743991c001e58e8f3db3",
+	"gutenberg_digest": "sha256:2e154b7bbd746924678ca38aba4428b1caab61c9d6df7a444d4cc71abb73887c",
+	"published_at": "2026-12-23T20:33:23Z"
 }
