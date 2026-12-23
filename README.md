@@ -51,7 +51,7 @@ GitHub Actions workflow `.github/workflows/pages.yml` (all actions pinned to com
 The website keeps two separate things:
 
 1. **Unsigned manual channel feeds** at `updates/manual/<channel>.json` (`alpha`, `beta`, `stable`), deployed to `https://sagnis.org/updates/manual/<channel>.json`. Sagnis Alpha/Beta builds before #6 read **only** their selected channel feed and display manual ZIP/checksum/notes links. These URLs intentionally remain unsigned manual feeds permanently so older clients never misparse future signed pointers.
-2. **Default public website download CTA** in `release.json` and the marked regions of `index.html` (`release-cta` and `release-status`). A Stable release updates the default CTA. Before Stable exists, a newer Beta build may update the default prerelease CTA and Alpha updates the initial prerelease CTA, but an Alpha update never replaces an existing Beta or Stable default hero. Channel feeds always update independently.
+2. **Default public website download CTA** in `release.json` and the marked regions of `index.html` (`release-cta` and `release-status`). Default CTA follows strict channel priority: **Stable > Beta > Alpha**. Once any Stable release exists it remains the default over all prereleases. Until Stable exists, **Beta is preferred over Alpha** (even if an Alpha has a higher base version or was published later). Within the chosen channel, the newest base version and newest build is selected. Older builds published late never replace a newer default. Channel feeds always update independently.
 
 Run the `Update release download links` workflow manually, or let `release.yml` on `sagnis-dev` dispatch it after public verification:
 

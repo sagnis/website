@@ -74,19 +74,25 @@ export function mergeManualFeed(existing, entry, now = new Date().toISOString())
 /**
  * Default hero policy: stable updates Stable; prerelease updates never replace a Stable hero.
  */
+/**
+ * Default public download policy:
+ * - Stable beats all prereleases once available (and remains default).
+ * - Until Stable exists, Beta beats Alpha regardless of base version or event order.
+ * - Within the selected channel, newest base SemVer then newest build wins.
+ */
 export function shouldUpdateDefaultRelease(currentRelease, entry) {
 	assertChannel(entry.channel);
-	if (entry.channel === 'stable') return true;
-	if (!currentRelease || currentRelease.released !== true || !currentRelease.channel) return entry.channel === 'alpha';
-	if (currentRelease.channel === 'stable') return false;
-
+	if (!currentRelease || currentRelease.released !== true || !currentRelease.channel) return true;
+	assertChannel(currentRelease.channel);
+	const rank = { alpha: 1, beta: 2, stable: 3 };
+	if (rank[entry.channel] !== rank[currentRelease.channel]) {
+		return rank[entry.channel] > rank[currentRelease.channel];
+	}
+	const artifactSource = String(currentRelease.artifact_version || currentRelease.tag || '');
+	const artifactMatch = artifactSource.match(/-build\.(\d{14})$/);
 	const currentAsEntry = {
 		version: currentRelease.version,
-		build_id: currentRelease.build_id || '',
+		build_id: currentRelease.build_id || (artifactMatch ? artifactMatch[1] : ''),
 	};
-	if (entry.channel === 'beta' && currentRelease.channel === 'alpha') {
-		return compareBuildEntries(entry, currentAsEntry) >= 0;
-	}
-	if (entry.channel === 'alpha' && currentRelease.channel === 'beta') return false;
 	return compareBuildEntries(entry, currentAsEntry) > 0;
 }
