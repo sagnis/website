@@ -1,39 +1,75 @@
-name: Update release download links
+name: Update release download links and signed update metadata
 
-# Manual (or cross-repo workflow_dispatch via token) release-link updater.
-# Updates channel manual feeds and default release blocks from a PUBLISHED sagnis-dev
-# GitHub release, verifies static + browser checks and real Playground boot, then
-# pushes chore/release-<channel>-<tag>-links and opens (or updates) a PR.
+# Manual (or cross-repo workflow_dispatch via token) updater for:
+# - mode=release (default): unsigned manual channel feeds, default hero CTA (policy-gated),
+#   and verbatim signed manifest.json / channel-pointer.json publication when present.
+# - mode=backfill: verbatim signed <artifact_version>.json from update-metadata mirror into
+#   updates/builds/<artifact_version>.json (immutable; pointers/hero/manual feeds untouched).
+# - mode=refresh (or sync): verbatim pointer mirror files <key>-latest.json from public
+#   update-metadata mirror into updates/channels/<key>.json (non-regression checked), plus
+#   optional immutable manifests list.
 
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'Update mode: release (default), backfill immutable build manifest, or refresh/sync channel pointers from mirror'
+        required: false
+        default: 'release'
+        type: choice
+        options:
+          - release
+          - backfill
+          - refresh
+          - sync
       version:
-        description: 'Base Sagnis product version X.Y.Z (e.g. 1.0.0)'
-        required: true
+        description: 'Base Sagnis product version X.Y.Z (required for mode=release, e.g. 1.0.0)'
+        required: false
+        default: ''
         type: string
       tag:
-        description: 'Exact full published release tag (e.g. v1.0.0-build.20261223142500 or v1.0.0)'
-        required: true
+        description: 'Exact full published release tag (required for mode=release; v<base> or v<base>-build.<UTC>)'
+        required: false
+        default: ''
         type: string
       channel:
-        description: 'Exact rollout channel for this build'
-        required: true
+        description: 'Exact rollout channel (required for mode=release)'
+        required: false
         type: choice
         options:
           - alpha
           - beta
           - stable
+      require_signed:
+        description: 'For mode=release: fail unless the official release has manifest.json and channel-pointer.json'
+        required: false
+        default: false
+        type: boolean
+      artifact_version:
+        description: 'For mode=backfill: artifact version (e.g. 1.0.0-build.20261223202905); or pass full tag'
+        required: false
+        default: ''
+        type: string
+      channels:
+        description: 'For mode=refresh/sync: comma-separated pointer keys (alpha,beta,stable or stable-X.Y)'
+        required: false
+        default: 'alpha,beta,stable'
+        type: string
+      manifests:
+        description: 'For mode=refresh/sync: optional comma-separated artifact_versions to also copy verbatim to updates/builds/'
+        required: false
+        default: ''
+        type: string
 
 concurrency:
-  group: release-links-${{ inputs.channel }}-${{ inputs.tag }}
+  group: release-links-${{ inputs.mode }}-${{ inputs.channel }}-${{ inputs.tag }}-${{ inputs.artifact_version }}-${{ inputs.channels }}
   cancel-in-progress: false
 
 permissions: {}
 
 jobs:
   update:
-    name: Verify release and open release-links PR
+    name: Verify release/mirror and open release-links PR
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -62,23 +98,67 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Update channel manual feed and release blocks
+      - name: Update channel feeds, signed metadata, and release blocks
         env:
+          INPUT_MODE: ${{ inputs.mode }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_REQUIRE_SIGNED: ${{ inputs.require_signed }}
+          INPUT_ARTIFACT_VERSION: ${{ inputs.artifact_version }}
+          INPUT_CHANNELS: ${{ inputs.channels }}
+          INPUT_MANIFESTS: ${{ inputs.manifests }}
         run: |
           set -euo pipefail
-          if ! [[ "${INPUT_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::version must be strict base X.Y.Z (got '${INPUT_VERSION}')." >&2
-            exit 1
-          fi
-          node scripts/update-release-links.mjs --version="${INPUT_VERSION}" --tag="${INPUT_TAG}" --channel="${INPUT_CHANNEL}"
+          ARGS=(--mode="${INPUT_MODE}" --out-dir="${GITHUB_WORKSPACE}")
+          case "${INPUT_MODE}" in
+            release)
+              if ! [[ "${INPUT_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                echo "::error::mode=release requires version to be strict base X.Y.Z (got '${INPUT_VERSION}')." >&2
+                exit 1
+              fi
+              if [[ -z "${INPUT_TAG}" || "${INPUT_TAG}" != v* ]]; then
+                echo "::error::mode=release requires full published tag starting with v (got '${INPUT_TAG}')." >&2
+                exit 1
+              fi
+              if [[ "${INPUT_CHANNEL}" != "alpha" && "${INPUT_CHANNEL}" != "beta" && "${INPUT_CHANNEL}" != "stable" ]]; then
+                echo "::error::mode=release requires channel alpha, beta, or stable." >&2
+                exit 1
+              fi
+              ARGS+=(--version="${INPUT_VERSION}" --tag="${INPUT_TAG}" --channel="${INPUT_CHANNEL}")
+              if [[ "${INPUT_REQUIRE_SIGNED}" == "true" ]]; then
+                ARGS+=(--require-signed)
+              fi
+              ;;
+            backfill)
+              ART="${INPUT_ARTIFACT_VERSION}"
+              if [[ -z "${ART}" && "${INPUT_TAG}" == v* ]]; then ART="${INPUT_TAG#v}"; fi
+              if ! [[ "${ART}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-build\.[0-9]{14})?$ ]]; then
+                echo "::error::mode=backfill requires artifact_version or tag (got '${ART}')." >&2
+                exit 1
+              fi
+              ARGS+=(--artifact-version="${ART}")
+              ;;
+            refresh|sync)
+              if [[ -z "${INPUT_CHANNELS}" ]]; then
+                echo "::error::mode=${INPUT_MODE} requires non-empty channels list." >&2
+                exit 1
+              fi
+              ARGS+=(--channels="${INPUT_CHANNELS}")
+              if [[ -n "${INPUT_MANIFESTS}" ]]; then ARGS+=(--manifests="${INPUT_MANIFESTS}"); fi
+              ;;
+            *)
+              echo "::error::Unsupported mode '${INPUT_MODE}'." >&2
+              exit 1
+              ;;
+          esac
+          node scripts/update-release-links.mjs "${ARGS[@]}"
 
       - name: Run site static, browser, and release-state tests
         run: npm test
 
       - name: Verify real Playground sandbox boots Sagnis
+        if: ${{ inputs.mode == 'release' }}
         timeout-minutes: 5
         env:
           INPUT_VERSION: ${{ inputs.version }}
@@ -93,44 +173,67 @@ jobs:
       - name: Commit and push dedicated release branch
         id: branch
         env:
+          INPUT_MODE: ${{ inputs.mode }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_ARTIFACT_VERSION: ${{ inputs.artifact_version }}
+          INPUT_CHANNELS: ${{ inputs.channels }}
         run: |
           set -euo pipefail
-          SAFE_TAG="$(printf '%s' "${INPUT_TAG}" | tr -c 'A-Za-z0-9._-' '-')"
-          BRANCH="chore/release-${INPUT_CHANNEL}-${SAFE_TAG}-links"
+          SUFFIX="${INPUT_TAG:-${INPUT_ARTIFACT_VERSION:-${INPUT_CHANNELS}}}"
+          SAFE_SUFFIX="$(printf '%s' "${SUFFIX}" | tr -c 'A-Za-z0-9._-' '-')"
+          if [[ "${INPUT_MODE}" == "release" ]]; then
+            BRANCH="chore/release-${INPUT_CHANNEL}-${SAFE_SUFFIX}-links"
+            COMMIT_MSG="chore: update ${INPUT_CHANNEL} feed for Sagnis ${INPUT_VERSION}"
+          else
+            BRANCH="chore/updates-${INPUT_MODE}-${SAFE_SUFFIX}"
+            COMMIT_MSG="chore: sync signed Sagnis update metadata (${INPUT_MODE})"
+          fi
           echo "name=${BRANCH}" >> "${GITHUB_OUTPUT}"
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -B "${BRANCH}"
-          git add release.json index.html updates/manual/
+          git add release.json index.html updates/
           if git diff --cached --quiet; then
-            echo "release files already up to date on ${BRANCH}."
+            echo "release/metadata files already up to date on ${BRANCH}."
           else
-            git commit -m "chore: update ${INPUT_CHANNEL} feed for Sagnis ${INPUT_VERSION}"
+            git commit -m "${COMMIT_MSG}"
           fi
           git push --force-with-lease origin "HEAD:refs/heads/${BRANCH}"
 
       - name: Open or update release-links pull request (with manual fallback)
         env:
           GH_TOKEN: ${{ github.token }}
+          INPUT_MODE: ${{ inputs.mode }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_ARTIFACT_VERSION: ${{ inputs.artifact_version }}
+          INPUT_CHANNELS: ${{ inputs.channels }}
           BRANCH: ${{ steps.branch.outputs.name }}
           COMPARE_URL: https://github.com/sagnis/website/compare/main...${{ steps.branch.outputs.name }}?expand=1
         run: |
           set -euo pipefail
-          PR_TITLE="Update ${INPUT_CHANNEL} feed for Sagnis ${INPUT_TAG}"
+          PR_TITLE="Update Sagnis update metadata (${INPUT_MODE} ${INPUT_TAG:-${INPUT_ARTIFACT_VERSION:-${INPUT_CHANNELS}}})"
+          if [[ "${INPUT_MODE}" == "release" ]]; then
+            PR_TITLE="Update ${INPUT_CHANNEL} feed and signed metadata for Sagnis ${INPUT_TAG}"
+          fi
           BODY_FILE="${RUNNER_TEMP}/release-links-pr-body.md"
           {
-            printf 'Updates unsigned manual channel feed `updates/manual/%s.json` for Sagnis `%s` build `%s` (base version `%s`), plus default download links when channel policy allows.\n\n' "${INPUT_CHANNEL}" "${INPUT_VERSION}" "${INPUT_TAG}" "${INPUT_VERSION}"
-            printf -- '- Verified release is `draft: false`, `prerelease` matches channel, and exact full-artifact ZIP / `.zip.sha256` assets exist.\n'
-            printf -- '- Recorded verified SHA-256, artifact version, Build ID, and upstream lock metadata in the channel feed.\n'
-            printf -- '- Ran `npm test` and real Playwright check against `https://playground.wordpress.net` confirming base version `%s` boots.\n\n' "${INPUT_VERSION}"
-            printf 'Refs sagnis/sagnis-dev#104\n'
+            printf 'Mode `%s` update from Sagnis release/tag `%s` (base `%s`, channel `%s`, artifact `%s`, channels `%s`).\n\n' "${INPUT_MODE}" "${INPUT_TAG}" "${INPUT_VERSION}" "${INPUT_CHANNEL}" "${INPUT_ARTIFACT_VERSION}" "${INPUT_CHANNELS}"
+            if [[ "${INPUT_MODE}" == "release" ]]; then
+              printf -- '- Updates unsigned manual channel feed `updates/manual/<channel>.json` for older clients and default download links when channel priority policy (Stable > Beta > Alpha, then newest version/build) allows.\n'
+              printf -- '- When signed assets are present (or required), copies `manifest.json` and `channel-pointer.json` **raw bytes verbatim** (never re-encoded) into `updates/builds/<artifact_version>.json` and `updates/channels/<pointer-key>.json` after consistency and non-regression checks.\n'
+            elif [[ "${INPUT_MODE}" == "backfill" ]]; then
+              printf -- '- Copies signed build manifest from `update-metadata` mirror **verbatim** to `updates/builds/<artifact_version>.json` only; never modifies default hero CTA, channel pointers, or manual feeds.\n'
+            else
+              printf -- '- Copies current signed pointer mirrors `<key>-latest.json` from public `update-metadata` URLs **verbatim** to `updates/channels/<key>.json` after non-regression checks; never modifies hero CTA or manual feeds.\n'
+            fi
+            printf -- '- Enforces immutable build manifests (refuses different-byte overwrite), pointer sequence/target non-regression, non-draft official releases, and `manifest.json` `sha256` matching `.zip.sha256`.\n'
+            printf -- '- Ran `npm test` (static checks, browser smoke, signed metadata unit tests, and refusal cases).\n\n'
+            printf 'Refs sagnis/sagnis-dev#93\n'
           } > "${BODY_FILE}"
 
           PR_URL=""
@@ -152,7 +255,7 @@ jobs:
           fi
 
           {
-            echo "### Sagnis ${INPUT_VERSION} website release-links update"
+            echo "### Sagnis website update metadata sync (${INPUT_MODE})"
             echo ""
             if [[ -n "${PR_URL}" ]]; then
               echo "Pull request ready for review: **${PR_URL}**"
@@ -165,7 +268,7 @@ jobs:
               echo "- Or run locally:"
               echo ""
               echo '  ```bash'
-              echo "  gh pr create --repo sagnis/website --base main --head ${BRANCH} --title \"${PR_TITLE}\" --body \"Updates release links for Sagnis ${INPUT_VERSION} (Refs sagnis/sagnis-dev#73)\""
+              echo "  gh pr create --repo sagnis/website --base main --head ${BRANCH} --title \"${PR_TITLE}\" --body \"Sync Sagnis update metadata (${INPUT_MODE}; Refs sagnis/sagnis-dev#93)\""
               echo '  ```'
             fi
           } >> "${GITHUB_STEP_SUMMARY}"

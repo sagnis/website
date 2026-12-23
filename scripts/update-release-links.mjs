@@ -1,17 +1,41 @@
 #!/usr/bin/env node
 /**
- * Updates unsigned channel manual feeds and (when policy allows) default release CTAs
- * from a PUBLISHED sagnis/sagnis-dev GitHub release.
+ * Updates channel feeds, signed build/pointer metadata, and (when policy allows) default
+ * release CTAs from PUBLISHED sagnis/sagnis-dev releases or the update-metadata mirror.
+ *
+ * Modes:
+ *   release (default): updates unsigned manual channel feed + eligible default hero CTA, and
+ *     when the release has signed assets (or --require-signed is set) copies manifest.json
+ *     and channel-pointer.json raw bytes verbatim into updates/builds/ and updates/channels/.
+ *   backfill: copies a signed build manifest from the update-metadata mirror verbatim into
+ *     updates/builds/<artifact_version>.json (immutable; never touches pointers, manual feeds, or hero CTA).
+ *   refresh (alias sync): copies signed pointer mirrors <key>-latest.json verbatim into
+ *     updates/channels/<key>.json (with sequence/target non-regression checks), plus optional
+ *     immutable manifests via --manifests=...
  *
  * Usage:
  *   node scripts/update-release-links.mjs --version=1.0.0 --tag=v1.0.0-build.20261223142500 --channel=alpha
+ *   node scripts/update-release-links.mjs --mode=backfill --artifact-version=1.0.0-build.20261223202905
+ *   node scripts/update-release-links.mjs --mode=refresh --channels=alpha,beta,stable
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { applyReleaseToHtml, buildSandboxUrl, validateReleaseRecord } from './release-markup.mjs';
-import { artifactFromTag, isBaseVersion, mergeManualFeed, shouldUpdateDefaultRelease, assertChannel } from './manual-feed.mjs';
+import { artifactFromTag, isBaseVersion, mergeManualFeed, shouldUpdateDefaultRelease, assertChannel, CHANNELS } from './manual-feed.mjs';
+import {
+	METADATA_MIRROR_BASE,
+	parsePointerKey,
+	isArtifactVersion,
+	validateReleaseSignedPair,
+	validateMirrorPointer,
+	validateMirrorManifest,
+	assertPointerUpdateAllowed,
+	planImmutableWrite,
+	planFileWriteIfChanged,
+	applyPlannedWrites,
+} from './signed-metadata.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RELEASES_API = 'https://api.github.com/repos/sagnis/sagnis-dev/releases/tags/';
@@ -68,6 +92,7 @@ export function recordFromReleasePayload(payload, checksumText, version, tag, ch
 		build_id,
 		tag,
 		channel,
+		prerelease: expectedPrerelease,
 		released: true,
 		zip_url: zipAsset.browser_download_url,
 		sha256,
@@ -113,6 +138,12 @@ async function fetchText(url, label, fetchImpl = globalThis.fetch, accept = '*/*
 	return res.text();
 }
 
+export async function fetchBytes(url, label, fetchImpl = globalThis.fetch) {
+	const res = await fetchImpl(url, { headers: { Accept: 'application/octet-stream', 'User-Agent': 'sagnis-website-release-links-updater' }, signal: AbortSignal.timeout(30000) });
+	if (!res.ok) throw new Error(`Fetching ${label} failed with HTTP ${res.status} (${url})`);
+	return Buffer.from(await res.arrayBuffer());
+}
+
 export async function fetchUpstreamLocks(tag, fetchImpl = globalThis.fetch) {
 	const baseUrl = `https://raw.githubusercontent.com/sagnis/sagnis-dev/${encodeURIComponent(tag)}`;
 	const baseline = JSON.parse(await fetchText(`${baseUrl}/wordpress-baseline.json`, 'baseline JSON', fetchImpl, 'application/json'));
@@ -128,11 +159,15 @@ export async function fetchUpstreamLocks(tag, fetchImpl = globalThis.fetch) {
 	};
 }
 
+async function fetchPublishedReleasePayload(tag, fetchImpl) {
+	return JSON.parse(await fetchText(`${RELEASES_API}${encodeURIComponent(tag)}`, 'release API metadata', fetchImpl, 'application/vnd.github+json'));
+}
+
 export async function fetchReleaseRecord(version, tag, channel, fetchImpl = globalThis.fetch) {
 	assert.ok(isBaseVersion(version), `Invalid base version "${version}"`);
 	assertChannel(channel);
 	artifactFromTag(version, tag);
-	const payload = JSON.parse(await fetchText(`${RELEASES_API}${encodeURIComponent(tag)}`, 'release API metadata', fetchImpl, 'application/vnd.github+json'));
+	const payload = await fetchPublishedReleasePayload(tag, fetchImpl);
 	if (payload.draft !== false) throw new Error(`Refusing draft release ${tag}.`);
 	const { artifact_version } = artifactFromTag(version, tag);
 	const sumAsset = Array.isArray(payload.assets) ? payload.assets.find((a) => a && a.name === `sagnis-${artifact_version}.zip.sha256`) : null;
@@ -151,6 +186,237 @@ export function writeReleaseFiles(targetDir, release, sourceHtml) {
 	fs.writeFileSync(path.join(targetDir, 'index.html'), html);
 }
 
+function readJsonFile(filePath, label) {
+	return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+}
+
+function findAssetByName(payload, name) {
+	return (Array.isArray(payload.assets) ? payload.assets : []).find((a) => a && a.name === name) || null;
+}
+
+/**
+ * Mode: release. Validates EVERYTHING (signed pairs, immutable conflicts, pointer
+ * non-regression, manual feed, default CTA policy) before writing a single file.
+ */
+export async function runReleaseMode(opts) {
+	const { version, tag, channel, outDir, fetchImpl = globalThis.fetch } = opts;
+	assert.ok(isBaseVersion(version), `Invalid base version "${version}"`);
+	assertChannel(channel);
+	artifactFromTag(version, tag);
+
+	const payload = opts.fixtureRelease
+		? readJsonFile(opts.fixtureRelease, 'fixture release')
+		: await fetchPublishedReleasePayload(tag, fetchImpl);
+	if (payload?.draft !== false) {
+		throw new Error(`Refusing to link a non-published release (draft=${JSON.stringify(payload?.draft)}) for tag ${tag}.`);
+	}
+
+	const artifactVersion = tag.startsWith('v') ? tag.slice(1) : '';
+	const manifestAsset = findAssetByName(payload, 'manifest.json');
+	const pointerAsset = findAssetByName(payload, 'channel-pointer.json');
+	if (Boolean(manifestAsset) !== Boolean(pointerAsset) && !(opts.fixtureManifest || opts.fixturePointer)) {
+		throw new Error('Incomplete signed asset set on release: both manifest.json and channel-pointer.json are required together.');
+	}
+	const requireSigned = Boolean(opts.requireSigned || opts.fixtureManifest || opts.fixturePointer);
+	if (requireSigned && !opts.fixtureManifest && !opts.fixturePointer && !(manifestAsset && pointerAsset)) {
+		throw new Error(`Signed mode requested but published release ${tag} is missing required signed assets (manifest.json and/or channel-pointer.json).`);
+	}
+	if (Boolean(opts.fixtureManifest) !== Boolean(opts.fixturePointer)) {
+		throw new Error('Both --fixture-manifest and --fixture-pointer are required together for fixture signed mode.');
+	}
+	const hasSigned = Boolean(manifestAsset && pointerAsset) || Boolean(opts.fixtureManifest && opts.fixturePointer);
+
+	let checksumText;
+	if (opts.fixtureChecksum) {
+		checksumText = fs.readFileSync(opts.fixtureChecksum, 'utf8');
+	} else {
+		const sumAsset = findAssetByName(payload, `sagnis-${artifactVersion}.zip.sha256`);
+		if (!sumAsset?.browser_download_url) throw new Error(`Published release ${tag} lacks checksum asset.`);
+		checksumText = await fetchText(sumAsset.browser_download_url, 'checksum asset', fetchImpl, 'text/plain');
+	}
+
+	// Validate ZIP/checksum/tag/channel facts first (upstream placeholders filled once source is chosen).
+	let release = recordFromReleasePayload(payload, checksumText, version, tag, channel, {});
+
+	let plannedSigned = [];
+	let manifestPayload = null;
+	let pointerKey = null;
+	if (hasSigned) {
+		let manifestBytes;
+		let pointerBytes;
+		if (opts.fixtureManifest && opts.fixturePointer) {
+			manifestBytes = fs.readFileSync(opts.fixtureManifest);
+			pointerBytes = fs.readFileSync(opts.fixturePointer);
+		} else {
+			const expectedManifestUrl = `${GITHUB_RELEASES_BASE}${tag}/manifest.json`;
+			const expectedPointerUrl = `${GITHUB_RELEASES_BASE}${tag}/channel-pointer.json`;
+			if (manifestAsset.browser_download_url !== expectedManifestUrl || pointerAsset.browser_download_url !== expectedPointerUrl) {
+				throw new Error('Signed release assets have unexpected browser_download_url values.');
+			}
+			assertGithubUrl(manifestAsset.browser_download_url, 'manifest_url');
+			assertGithubUrl(pointerAsset.browser_download_url, 'pointer_url');
+			manifestBytes = await fetchBytes(manifestAsset.browser_download_url, 'manifest.json', fetchImpl);
+			pointerBytes = await fetchBytes(pointerAsset.browser_download_url, 'channel-pointer.json', fetchImpl);
+		}
+
+		const validated = validateReleaseSignedPair(manifestBytes, pointerBytes, {
+			version,
+			artifactVersion,
+			channel,
+			checksumSha256: release.sha256,
+			zipUrl: release.zip_url,
+		});
+		manifestPayload = validated.manifestPayload;
+		pointerKey = validated.pointerKey;
+
+		// Check non-regression and immutable conflicts BEFORE planning any writes.
+		const pointerAbsPath = path.join(outDir, validated.pointerRelPath);
+		assertPointerUpdateAllowed(pointerAbsPath, validated.pointerPayload);
+		const buildPlan = planImmutableWrite(outDir, `updates/builds/${artifactVersion}.json`, manifestBytes);
+		if (buildPlan) plannedSigned.push(buildPlan);
+		const pointerPlan = planFileWriteIfChanged(outDir, validated.pointerRelPath, pointerBytes);
+		if (pointerPlan) plannedSigned.push(pointerPlan);
+
+		// Populate CTA/feed upstream facts from the signed manifest payload (no raw branch fetch needed).
+		release = recordFromReleasePayload(payload, checksumText, version, tag, channel, {
+			wp_version: manifestPayload.wp_version || manifestPayload.wp_compat || '7.2',
+			wp_source_tag: manifestPayload.wp_source_tag || '',
+			wp_source_commit: manifestPayload.wp_source_commit || '',
+			gutenberg_commit: manifestPayload.gutenberg_commit || '',
+			gutenberg_digest: manifestPayload.gutenberg_digest || '',
+		});
+		release.build_id = manifestPayload.build_id;
+		validateReleaseRecord(release);
+	} else {
+		const defaultUpstream = {
+			wp_version: '7.2', wp_source_tag: '7.2.0',
+			wp_source_commit: '790d8bafc313b3d151e7bb8f0e87749a56c2038e',
+			gutenberg_commit: '616b106293ce00eda335743991c001e58e8f3db3',
+			gutenberg_digest: 'sha256:2e154b7bbd746924678ca38aba4428b1caab61c9d6df7a444d4cc71abb73887c',
+		};
+		const upstream = opts.upstream ? opts.upstream : (opts.fixtureUpstream ? readJsonFile(opts.fixtureUpstream, 'fixture upstream') : (opts.fixtureRelease ? defaultUpstream : await fetchUpstreamLocks(tag, fetchImpl)));
+		release = recordFromReleasePayload(payload, checksumText, version, tag, channel, upstream);
+	}
+
+	const entry = entryFromReleaseRecord(release);
+	const feedRelPath = `updates/manual/${channel}.json`;
+	const feedPath = path.join(outDir, feedRelPath);
+	const priorFeed = fs.existsSync(feedPath) ? readJsonFile(feedPath, 'prior manual feed') : null;
+	const feed = mergeManualFeed(priorFeed, entry);
+
+	const defaultReleasePath = path.join(outDir, 'release.json');
+	const currentDefault = fs.existsSync(defaultReleasePath) ? readJsonFile(defaultReleasePath, 'current release.json') : { released: false };
+	const writes = [...plannedSigned];
+	const heroUpdated = shouldUpdateDefaultRelease(currentDefault, entry);
+	if (heroUpdated) {
+		const htmlPath = path.join(outDir, 'index.html');
+		const sourceHtml = fs.existsSync(htmlPath) ? fs.readFileSync(htmlPath, 'utf8') : null;
+		if (sourceHtml !== null) {
+			const nextHtml = applyReleaseToHtml(sourceHtml, release); // validates record consistency.
+			const relWrite = planFileWriteIfChanged(outDir, 'release.json', Buffer.from(JSON.stringify(release, null, '\t') + '\n', 'utf8'));
+			const htmlWrite = planFileWriteIfChanged(outDir, 'index.html', Buffer.from(nextHtml, 'utf8'));
+			if (relWrite) writes.push(relWrite);
+			if (htmlWrite) writes.push(htmlWrite);
+		} else {
+			const relWrite = planFileWriteIfChanged(outDir, 'release.json', Buffer.from(JSON.stringify(release, null, '\t') + '\n', 'utf8'));
+			if (relWrite) writes.push(relWrite);
+		}
+	}
+	const feedWrite = planFileWriteIfChanged(outDir, feedRelPath, Buffer.from(JSON.stringify(feed, null, '\t') + '\n', 'utf8'));
+	if (feedWrite) writes.push(feedWrite);
+
+	applyPlannedWrites(writes);
+
+	return {
+		artifact_version: release.artifact_version,
+		channel,
+		signed_deployed: hasSigned,
+		pointer_key: pointerKey,
+		manifest_artifact: manifestPayload?.artifact_version || null,
+		hero_updated: heroUpdated && sourceHtmlExists(outDir),
+		wrote_files: writes.map((w) => path.relative(outDir, w.absPath)),
+	};
+}
+
+function sourceHtmlExists(dir) {
+	return fs.existsSync(path.join(dir, 'index.html'));
+}
+
+/**
+ * Mode: backfill. Copies <artifact_version>.json from the update-metadata mirror verbatim
+ * into updates/builds/<artifact_version>.json ONLY (immutable; no pointer or hero changes).
+ */
+export async function runBackfillMode(opts) {
+	const outDir = opts.outDir;
+	const artifactVersion = opts.artifactVersion;
+	if (!isArtifactVersion(artifactVersion)) throw new Error(`Invalid artifact_version "${artifactVersion}" for backfill mode.`);
+
+	let rawBytes;
+	if (opts.fixtureManifest) {
+		rawBytes = fs.readFileSync(opts.fixtureManifest);
+	} else {
+		const base = opts.mirrorBase || METADATA_MIRROR_BASE;
+		const url = `${base.replace(/\/$/, '')}/${artifactVersion}.json`;
+		rawBytes = await fetchBytes(url, `mirror build manifest ${artifactVersion}`, opts.fetchImpl || globalThis.fetch);
+	}
+	validateMirrorManifest(rawBytes, artifactVersion);
+
+	const relPath = `updates/builds/${artifactVersion}.json`;
+	const w = planImmutableWrite(outDir, relPath, rawBytes);
+	applyPlannedWrites(w ? [w] : []);
+	return { mode: 'backfill', artifact_version: artifactVersion, path: relPath, uploaded_or_written: Boolean(w), verbatim: true };
+}
+
+/**
+ * Mode: refresh (alias sync). Copies <pointer-key>-latest.json from public mirror verbatim
+ * into updates/channels/<pointer-key>.json (never regressing sequence or target), and optional
+ * immutable mirror manifests via `manifests`. Never touches hero CTA or manual feeds.
+ */
+export async function runRefreshMode(opts) {
+	const outDir = opts.outDir;
+	const keys = opts.pointerKeys && opts.pointerKeys.length ? opts.pointerKeys : ['alpha', 'beta', 'stable'];
+	const manifests = opts.manifests || [];
+	const base = opts.mirrorBase || METADATA_MIRROR_BASE;
+	const fetchImpl = opts.fetchImpl || globalThis.fetch;
+
+	const writes = [];
+	const syncedPointers = [];
+	for (const key of keys) {
+		parsePointerKey(key);
+		let rawBytes;
+		if (opts.fixtureDir) {
+			const fp = path.join(opts.fixtureDir, `${key}-latest.json`);
+			if (!fs.existsSync(fp)) throw new Error(`Fixture pointer mirror missing: ${key}-latest.json`);
+			rawBytes = fs.readFileSync(fp);
+		} else {
+			rawBytes = await fetchBytes(`${base.replace(/\/$/, '')}/${key}-latest.json`, `mirror pointer ${key}-latest.json`, fetchImpl);
+		}
+		const payload = validateMirrorPointer(rawBytes, key);
+		assertPointerUpdateAllowed(path.join(outDir, 'updates', 'channels', `${key}.json`), payload);
+		const w = planFileWriteIfChanged(outDir, `updates/channels/${key}.json`, rawBytes);
+		if (w) writes.push(w);
+		syncedPointers.push({ key, sequence: payload.sequence, artifact_version: payload.artifact_version });
+	}
+
+	const syncedManifests = [];
+	for (const artifact of manifests) {
+		if (!isArtifactVersion(artifact)) throw new Error(`Invalid manifest artifact version in --manifests: "${artifact}"`);
+		let rawBytes;
+		if (opts.fixtureDir) {
+			rawBytes = fs.readFileSync(path.join(opts.fixtureDir, `${artifact}.json`));
+		} else {
+			rawBytes = await fetchBytes(`${base.replace(/\/$/, '')}/${artifact}.json`, `mirror build manifest ${artifact}`, fetchImpl);
+		}
+		validateMirrorManifest(rawBytes, artifact);
+		const w = planImmutableWrite(outDir, `updates/builds/${artifact}.json`, rawBytes);
+		if (w) writes.push(w);
+		syncedManifests.push(artifact);
+	}
+
+	applyPlannedWrites(writes);
+	return { mode: 'refresh', pointers: syncedPointers, manifests: syncedManifests, wrote_files: writes.map((w) => path.relative(outDir, w.absPath)) };
+}
+
 function parseArgs(argv) {
 	const opts = {};
 	for (let i = 0; i < argv.length; i++) {
@@ -166,41 +432,65 @@ function parseArgs(argv) {
 
 async function main() {
 	const opts = parseArgs(process.argv.slice(2));
+	const mode = opts.mode || process.env.MODE || 'release';
+	const outDir = opts['out-dir'] ? path.resolve(opts['out-dir']) : root;
+
+	if (mode === 'backfill') {
+		let artifactVersion = opts['artifact-version'] || opts.artifact_version || process.env.ARTIFACT_VERSION || '';
+		const tag = opts.tag || '';
+		if (!artifactVersion && tag.startsWith('v')) artifactVersion = tag.slice(1);
+		const res = await runBackfillMode({
+			artifactVersion,
+			outDir,
+			mirrorBase: opts['mirror-base'],
+			fixtureManifest: opts['fixture-manifest'],
+		});
+		console.log(`Backfill mode: copied signed manifest verbatim to ${res.path} (wrote=${res.uploaded_or_written}); pointers, manual feeds, and default CTA unchanged.`);
+		return;
+	}
+
+	if (mode === 'refresh' || mode === 'sync') {
+		const channelsRaw = opts.channels || opts.channel || process.env.CHANNELS || 'alpha,beta,stable';
+		const pointerKeys = String(channelsRaw).split(',').map((s) => s.trim()).filter(Boolean);
+		const manifests = opts.manifests ? String(opts.manifests).split(',').map((s) => s.trim()).filter(Boolean) : [];
+		const res = await runRefreshMode({
+			pointerKeys,
+			manifests,
+			outDir,
+			mirrorBase: opts['mirror-base'],
+			fixtureDir: opts['fixture-dir'],
+		});
+		console.log(`Refresh mode (${mode}): synced ${res.pointers.map((p) => p.key).join(', ') || 'none'} verbatim from mirror; ${res.manifests.length} build manifest(s); default CTA and manual feeds unchanged.`);
+		return;
+	}
+
+	if (mode !== 'release') {
+		throw new Error(`Unknown mode "${mode}" (expected release, backfill, refresh, or sync).`);
+	}
+
 	const version = opts.version || process.env.VERSION || '';
 	const channel = opts.channel || process.env.CHANNEL || '';
 	const tag = opts.tag || process.env.TAG || `v${version}`;
 	assert.ok(version, 'Pass --version=<base version>');
 	assertChannel(channel);
 
-	let release;
-	let upstream;
-	if (opts['fixture-release']) {
-		const payload = JSON.parse(fs.readFileSync(opts['fixture-release'], 'utf8'));
-		const checksumText = fs.readFileSync(opts['fixture-checksum'], 'utf8');
-		upstream = opts['fixture-upstream']
-			? JSON.parse(fs.readFileSync(opts['fixture-upstream'], 'utf8'))
-			: { wp_version: '7.2', wp_source_tag: '7.2.0', wp_source_commit: '790d8bafc313b3d151e7bb8f0e87749a56c2038e', gutenberg_commit: '616b106293ce00eda335743991c001e58e8f3db3', gutenberg_digest: 'sha256:2e154b7bbd746924678ca38aba4428b1caab61c9d6df7a444d4cc71abb73887c' };
-		release = recordFromReleasePayload(payload, checksumText, version, tag, channel, upstream);
+	const requireSigned = Boolean(opts['require-signed'] || opts.require_signed || opts.signed === 'true');
+	const res = await runReleaseMode({
+		version,
+		tag,
+		channel,
+		outDir,
+		requireSigned,
+		fixtureRelease: opts['fixture-release'],
+		fixtureChecksum: opts['fixture-checksum'],
+		fixtureUpstream: opts['fixture-upstream'],
+		fixtureManifest: opts['fixture-manifest'],
+		fixturePointer: opts['fixture-pointer'],
+	});
+	if (res.signed_deployed) {
+		console.log(`Updated ${channel} manual feed and deployed signed bytes verbatim to updates/builds/${res.artifact_version}.json and updates/channels/${res.pointer_key}.json${res.hero_updated ? '; updated default release CTA' : '; kept existing default release CTA unchanged'}.`);
 	} else {
-		release = await fetchReleaseRecord(version, tag, channel);
-	}
-
-	const outDir = opts['out-dir'] ? path.resolve(opts['out-dir']) : root;
-	const entry = entryFromReleaseRecord(release);
-	const feedPath = path.join(outDir, 'updates', 'manual', `${channel}.json`);
-	const priorFeed = fs.existsSync(feedPath) ? JSON.parse(fs.readFileSync(feedPath, 'utf8')) : null;
-	const feed = mergeManualFeed(priorFeed, entry);
-	fs.mkdirSync(path.dirname(feedPath), { recursive: true });
-	fs.writeFileSync(feedPath, JSON.stringify(feed, null, '\t') + '\n');
-
-	const defaultReleasePath = path.join(outDir, 'release.json');
-	const currentDefault = fs.existsSync(defaultReleasePath) ? JSON.parse(fs.readFileSync(defaultReleasePath, 'utf8')) : { released: false };
-	if (shouldUpdateDefaultRelease(currentDefault, entry)) {
-		const sourceHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
-		writeReleaseFiles(outDir, release, sourceHtml);
-		console.log(`Updated ${channel} manual feed and default release.json/CTA for ${release.artifact_version}.`);
-	} else {
-		console.log(`Updated ${channel} manual feed for ${release.artifact_version}; kept existing default release CTA unchanged.`);
+		console.log(`Updated ${channel} manual feed for ${res.artifact_version} (unsigned release assets only; no signed manifest deployed).`);
 	}
 }
 
