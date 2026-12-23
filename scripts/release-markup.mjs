@@ -34,25 +34,166 @@ function assertHttpsGithubUrl(url, label) {
 	assert.equal(u.host, 'github.com', `${label} must be hosted on github.com`);
 }
 
+export const SANDBOX_SITE_TITLE = 'Sagnis Playground Demo';
+
 /**
- * Builds a CORS-safe Playground Blueprint URL that boots WP 7.2 and unzips the
- * published Sagnis release ZIP over `/` (ZIP root `wordpress/` -> `/wordpress`).
+ * Runs after Playground's stock WP install and Sagnis `unzip`: resets site identity and
+ * sample rows so defaults are produced by Sagnis's active filters (matching a native install).
  */
-export function buildSandboxUrl(zipUrl) {
+export function buildSandboxReseedPhp(siteTitle = SANDBOX_SITE_TITLE) {
+	// Escape for a PHP single-quoted string literal (default siteTitle is ASCII, custom values still escaped).
+	const safeTitle = siteTitle.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+	return String.raw`<?php require_once '/wordpress/wp-load.php';
+global $wpdb;
+$old_pagenow = isset( $GLOBALS['pagenow'] ) ? (string) $GLOBALS['pagenow'] : '';
+$GLOBALS['pagenow'] = 'install.php';
+$old_installing = wp_installing( true );
+
+$admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
+$user_id = ! empty( $admins ) ? (int) $admins[0] : 1;
+
+// Delete sample posts/pages (including draft Privacy Policy) and comments left by stock install; keep terms.
+$post_ids = $wpdb->get_col( "SELECT ID FROM {$wpdb->posts} WHERE post_type IN ( 'post', 'page' )" );
+foreach ( (array) $post_ids as $id ) {
+	wp_delete_post( (int) $id, true );
+}
+$comment_ids = $wpdb->get_col( "SELECT comment_ID FROM {$wpdb->comments}" );
+foreach ( (array) $comment_ids as $cid ) {
+	wp_delete_comment( (int) $cid, true );
+}
+
+update_option( 'blogname', '${safeTitle}' );
+update_option( 'blogdescription', 'Just another Sagnis site' );
+
+$first_post_content = "<!-- wp:paragraph -->\n<p>" . __( 'Welcome to WordPress. This is your first post. Edit or delete it, then start writing!' ) . "</p>\n<!-- /wp:paragraph -->";
+$post_id = wp_insert_post(
+	array(
+		'post_author'    => $user_id,
+		'post_title'     => __( 'Hello world!' ),
+		'post_name'      => sanitize_title( _x( 'hello-world', 'Default post slug' ) ),
+		'post_content'   => $first_post_content,
+		'post_status'    => 'publish',
+		'post_type'      => 'post',
+		'comment_status' => 'open',
+	)
+);
+
+if ( $post_id && ! is_wp_error( $post_id ) ) {
+	$first_comment = sprintf(
+		__(
+			'Hi, this is a comment.
+To get started with moderating, editing, and deleting comments, please visit the Comments screen in the dashboard.
+Commenter avatars come from <a href="%s">Gravatar</a>.'
+		),
+		esc_url( __( 'https://gravatar.com/' ) )
+	);
+	wp_insert_comment(
+		array(
+			'comment_post_ID'      => (int) $post_id,
+			'comment_author'       => __( 'A WordPress Commenter' ),
+			'comment_author_email' => apply_filters( 'sagnis.sample_comment_email', 'wapuu@wordpress.example' ),
+			'comment_author_url'   => esc_url( __( 'https://wordpress.org/' ) ),
+			'comment_content'      => $first_comment,
+			'comment_type'         => 'comment',
+			'comment_approved'     => '1',
+		)
+	);
+}
+
+$first_page = "<!-- wp:paragraph -->\n<p>";
+$first_page .= __( "This is an example page. It's different from a blog post because it will stay in one place and will show up in your site navigation (in most themes). Most people start with an About page that introduces them to potential site visitors. It might say something like this:" );
+$first_page .= "</p>\n<!-- /wp:paragraph -->\n\n";
+$first_page .= "<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\">\n<!-- wp:paragraph -->\n<p>";
+$first_page .= __( "Hi there! I'm a bike messenger by day, aspiring actor by night, and this is my website. I live in Los Angeles, have a great dog named Jack, and I like pi&#241;a coladas. (And gettin' caught in the rain.)" );
+$first_page .= "</p>\n<!-- /wp:paragraph -->\n</blockquote>\n<!-- /wp:quote -->\n\n";
+$first_page .= "<!-- wp:paragraph -->\n<p>";
+$first_page .= __( '...or something like this:' );
+$first_page .= "</p>\n<!-- /wp:paragraph -->\n\n";
+$first_page .= "<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\">\n<!-- wp:paragraph -->\n<p>";
+$first_page .= __( 'The XYZ Doohickey Company was founded in 1971, and has been providing quality doohickeys to the public ever since. Located in Gotham City, XYZ employs over 2,000 people and does all kinds of awesome things for the Gotham community.' );
+$first_page .= "</p>\n<!-- /wp:paragraph -->\n</blockquote>\n<!-- /wp:quote -->\n\n";
+$first_page .= "<!-- wp:paragraph -->\n<p>";
+$first_page .= sprintf(
+	__( 'As a new WordPress user, you should go to <a href="%s">your dashboard</a> to delete this page and create new pages for your content. Have fun!' ),
+	admin_url()
+);
+$first_page .= "</p>\n<!-- /wp:paragraph -->";
+
+$page_id = wp_insert_post(
+	array(
+		'post_author'    => $user_id,
+		'post_title'     => __( 'Sample Page' ),
+		'post_name'      => __( 'sample-page' ),
+		'post_content'   => $first_page,
+		'post_status'    => 'publish',
+		'post_type'      => 'page',
+		'comment_status' => 'closed',
+	)
+);
+if ( $page_id && ! is_wp_error( $page_id ) ) {
+	update_post_meta( $page_id, '_wp_page_template', 'default' );
+}
+
+if ( ! class_exists( 'WP_Privacy_Policy_Content' ) ) {
+	require_once ABSPATH . 'wp-admin/includes/class-wp-privacy-policy-content.php';
+}
+$privacy_policy_content = WP_Privacy_Policy_Content::get_default_content();
+if ( ! empty( $privacy_policy_content ) ) {
+	$privacy_id = wp_insert_post(
+		array(
+			'post_author'    => $user_id,
+			'post_title'     => __( 'Privacy Policy' ),
+			'post_name'      => __( 'privacy-policy' ),
+			'post_content'   => $privacy_policy_content,
+			'post_status'    => 'draft',
+			'post_type'      => 'page',
+			'comment_status' => 'closed',
+		)
+	);
+	if ( $privacy_id && ! is_wp_error( $privacy_id ) ) {
+		update_post_meta( $privacy_id, '_wp_page_template', 'default' );
+		update_option( 'wp_page_for_privacy_policy', (int) $privacy_id );
+	}
+}
+
+$GLOBALS['pagenow'] = $old_pagenow;
+wp_installing( $old_installing );
+`;
+}
+
+/**
+ * Builds the CORS-safe Playground Blueprint object for a Sagnis release ZIP.
+ * Keeps stock WP 7.2 SQLite boot + CORS-proxied `unzip` (GitHub asset URLs lack CORS headers),
+ * then re-seeds site title and sample content under Sagnis's loaded hooks.
+ */
+export function buildSandboxBlueprint(zipUrl, options = {}) {
 	assertHttpsGithubUrl(zipUrl, 'zip_url');
-	const blueprint = {
+	const title = typeof options.siteTitle === 'string' && options.siteTitle.trim() !== '' ? options.siteTitle : SANDBOX_SITE_TITLE;
+	const landingPage = typeof options.landingPage === 'string' && options.landingPage.startsWith('/') ? options.landingPage : '/wp-admin/about.php';
+	return {
 		$schema: 'https://playground.wordpress.net/blueprint-schema.json',
 		preferredVersions: { wp: '7.2', php: '8.3' },
 		login: true,
-		landingPage: '/wp-admin/about.php',
+		landingPage,
 		steps: [
 			{
 				step: 'unzip',
 				zipFile: { resource: 'url', url: zipUrl },
 				extractToPath: '/',
 			},
+			{
+				step: 'runPHP',
+				code: buildSandboxReseedPhp(title),
+			},
 		],
 	};
+}
+
+/**
+ * Builds a CORS-safe Playground Blueprint URL that boots Sagnis with Sagnis sample defaults.
+ */
+export function buildSandboxUrl(zipUrl) {
+	const blueprint = buildSandboxBlueprint(zipUrl);
 	return 'https://playground.wordpress.net/#' + encodeURIComponent(JSON.stringify(blueprint));
 }
 

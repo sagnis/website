@@ -80,7 +80,30 @@ assert.ok(fs.readFileSync(path.join(siteDir, 'index.html'), 'utf8').includes(`Fu
 	const blueprint = JSON.parse(decodeURIComponent(simRelease.sandbox_url.split('#')[1]));
 	assert.equal(blueprint.preferredVersions.wp, '7.2');
 	assert.equal(blueprint.landingPage, '/wp-admin/about.php');
-	assert.equal(blueprint.steps.find((s) => s.step === 'unzip').zipFile.url, zipUrl);
+	assert.equal(blueprint.steps[0].step, 'unzip');
+	assert.equal(blueprint.steps[0].zipFile.url, zipUrl);
+	assert.equal(blueprint.steps.length, 2, 'Blueprint unzips Sagnis then re-seeds sample defaults under Sagnis hooks');
+	assert.equal(blueprint.steps[1].step, 'runPHP');
+	assert.ok(blueprint.steps[1].code.includes("update_option( 'blogname', 'Sagnis Playground Demo' )"), 'Reseed step sets Sagnis blogname, not My WordPress Website');
+	assert.ok(blueprint.steps[1].code.includes("'sagnis.sample_comment_email'"), 'Reseed step uses Sagnis sample comment email hook');
+	assert.ok(blueprint.steps[1].code.includes('wp_installing( true )'), 'Reseed step runs in installer context for Sagnis comment URL rule');
+	assert.ok(!blueprint.steps[1].code.includes("'term_id'"), 'Reseed step never uses hardcoded term_id inserts that collide with existing categories');
+
+	// Verifier must reject pre-fix stock sample data and accept Sagnis-branded data.
+	const { verifySandboxSampleDefaults } = await import('./verify-sandbox.mjs');
+	const goodSampleData = {
+		posts: { status: 200, data: [{ slug: 'hello-world', content: { rendered: '<p>Welcome to Sagnis. This is your first post.</p>' } }] },
+		pages: { status: 200, data: [{ slug: 'sample-page', content: { rendered: 'As a new Sagnis user...' } }] },
+		comments: { status: 200, data: [{ author_name: 'A Sagnis Commenter', author_url: 'https://sagnis.dev/' }] },
+		titleTag: 'Sagnis Playground Demo – Just another Sagnis site',
+		hasMyWpWebsite: false,
+	};
+	const awaitVerifier = (payload) => verifySandboxSampleDefaults({ evaluate: async () => payload });
+	await awaitVerifier(goodSampleData);
+	await assert.rejects(() => awaitVerifier({ ...goodSampleData, titleTag: 'My WordPress Website – Just another WordPress site', hasMyWpWebsite: true }), /My WordPress Website/);
+	await assert.rejects(() => awaitVerifier({ ...goodSampleData, posts: { status: 200, data: [{ slug: 'hello-world', content: { rendered: 'Welcome to WordPress. This is your first post.' } }] } }), /stock WordPress copy/);
+	await assert.rejects(() => awaitVerifier({ ...goodSampleData, comments: { status: 200, data: [{ author_name: 'A WordPress Commenter', author_url: 'https://wordpress.org/' }] } }), /Comment author mismatch/);
+	await assert.rejects(() => awaitVerifier({ ...goodSampleData, pages: { status: 200, data: [{ slug: 'sample-page' }, { slug: 'privacy-policy' }] } }), /Privacy Policy stays draft/);
 
 	run('scripts/verify-site.mjs', [], {
 		SAGNIS_SITE_RELEASE_FILE: path.join(siteDir, 'release.json'),
