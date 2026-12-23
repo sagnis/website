@@ -66,6 +66,8 @@ try {
 	assert.equal(simRelease.version, version);
 	assert.equal(simRelease.artifact_version, artifact);
 	assert.equal(simRelease.channel, 'alpha');
+assert.ok(fs.readFileSync(path.join(siteDir, 'index.html'), 'utf8').includes('Alpha channel prerelease — not stable'), 'hero explicitly says Alpha prerelease not stable');
+assert.ok(fs.readFileSync(path.join(siteDir, 'index.html'), 'utf8').includes(`Full build:`), 'hero shows full build label');
 	assert.equal(simRelease.zip_url, zipUrl);
 	assert.equal(simRelease.sha256, expectedSha);
 
