@@ -30,6 +30,11 @@ try {
 	fs.mkdirSync(siteDir, { recursive: true });
 	for (const f of ['index.html', 'release.json', '404.html', 'styles.css', 'CNAME', '.nojekyll']) fs.copyFileSync(path.join(root, f), path.join(siteDir, f));
 	fs.cpSync(path.join(root, 'assets'), path.join(siteDir, 'assets'), { recursive: true });
+	// Simulate an explicit unreleased starting state regardless of what release.json
+	// root/main currently holds (updater workflow runs tests AFTER real update).
+	const cleanInitial = { version: null, tag: null, released: false, zip_url: null, sha256: null, checksum_url: null, notes_url: null, sandbox_url: null };
+	fs.writeFileSync(path.join(siteDir, 'release.json'), JSON.stringify(cleanInitial, null, '\t') + '\n');
+	fs.writeFileSync(path.join(siteDir, 'index.html'), applyReleaseToHtml(rootHtml, cleanInitial));
 
 	const version = '1.0.0';
 	const artifact = '1.0.0-build.20261223142500';
