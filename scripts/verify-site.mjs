@@ -91,6 +91,8 @@ const ALLOWED_PUBLIC_LINKS = new Set([
 	'https://github.com/sagnis/sagnis-dev/issues',
 	'https://github.com/sagnis/sagnis-dev/blob/main/SAGNIS.md',
 	'https://github.com/sagnis/sagnis-dev/blob/main/SECURITY.md',
+	'https://github.com/sagnis/sagnis-dev/blob/main/docs/funding.md',
+	'https://github.com/sagnis/sagnis-dev/blob/main/docs/sponsorship-readiness.md',
 	'https://www.gnu.org/licenses/old-licenses/gpl-2.0.html',
 ]);
 
