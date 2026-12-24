@@ -86,6 +86,7 @@ const ALLOWED_PUBLIC_LINKS = new Set([
 	'https://github.com/sagnis/website',
 	'https://github.com/sagnis/website/issues',
 	'https://github.com/sagnis/sagnis-dev',
+	'https://github.com/sponsors/sagnis',
 	'https://github.com/sagnis/sagnis-dev/releases',
 	'https://github.com/sagnis/sagnis-dev/issues',
 	'https://github.com/sagnis/sagnis-dev/blob/main/SAGNIS.md',
