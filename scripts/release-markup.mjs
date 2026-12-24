@@ -290,14 +290,14 @@ function renderStatusInner(release) {
 		return `<div class="status-panel">
 \t<div class="status-heading">
 \t\t<p class="eyebrow">Alpha status</p>
-\t\t<h2 id="alpha-title">Early alpha — first build coming soon</h2>
+\t\t<h2 id="alpha-title">Alpha release unavailable</h2>
 \t\t<span class="status-pill">Open development · pre-release</span>
 \t</div>
 \t<div class="status-grid">
 \t\t<div>
 \t\t\t<h3>Where to get Sagnis</h3>
-\t\t\t<p>The Sagnis development repository is public on <a href="https://github.com/sagnis/sagnis-dev" rel="noopener">GitHub</a>. The first official Alpha-channel build will be linked here after publication and public checksum verification.</p>
-\t\t\t<p>Until then, build from source with the <a href="https://github.com/sagnis/sagnis-dev/blob/main/SAGNIS.md" rel="noopener">build guide</a> or browse the <a href="https://github.com/sagnis/sagnis-dev/releases" rel="noopener">Releases page</a>.</p>
+\t\t\t<p>The Sagnis development repository is public on <a href="https://github.com/sagnis/sagnis-dev" rel="noopener">GitHub</a>. Check the Releases page for the latest official Alpha-channel build and checksum.</p>
+\t\t\t<p>Build from source with the <a href="https://github.com/sagnis/sagnis-dev/blob/main/SAGNIS.md" rel="noopener">build guide</a> or browse the <a href="https://github.com/sagnis/sagnis-dev/releases" rel="noopener">Releases page</a>.</p>
 \t\t</div>
 \t\t<div>
 \t\t\t<h3>How Alpha updates work</h3>
