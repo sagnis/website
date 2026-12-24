@@ -149,8 +149,9 @@ for (const page of ['index.html', '404.html']) {
 			const ctaBlock = ctaMatch[1];
 			const statusBlock = statusMatch[1];
 			if (release.released) {
+				const relChannel = release.channel || (release.prerelease === false ? 'stable' : 'alpha');
 				ok(ctaBlock.includes(`href="${release.zip_url}"`), 'Hero primary CTA must link directly to release.json zip_url');
-				ok(ctaBlock.includes(release.channel === 'stable' ? `Download Sagnis ${release.version}` : `Download Sagnis ${release.version} ${release.channel === 'alpha' ? 'Alpha' : 'Beta'}`), 'Hero primary CTA label includes base version and channel for prereleases');
+				ok(ctaBlock.includes(relChannel === 'stable' ? `Download Sagnis ${release.version}` : `Download Sagnis ${release.version} ${relChannel === 'alpha' ? 'Alpha' : relChannel === 'beta' ? 'Beta' : ''}`), 'Hero primary CTA label includes base version and channel for prereleases');
 				ok(ctaBlock.includes(`href="${release.sandbox_url}"`), 'Hero block must include Try in Playground sandbox link from release.json');
 				ok(ctaBlock.includes(`href="${release.notes_url}"`), 'Hero block must include release notes link from release.json');
 				ok(ctaBlock.includes(`href="${release.checksum_url}"`), 'Hero block must include SHA-256 checksum link from release.json');
@@ -159,7 +160,7 @@ for (const page of ['index.html', '404.html']) {
 				}
 				ok(statusBlock.includes(release.version), '#alpha-status release block must display the released version');
 				ok(ctaBlock.includes(release.artifact_version || release.version) && statusBlock.includes(release.artifact_version || release.version), 'Hero/status blocks display specific full build identifier');
-				if (release.channel !== 'stable') ok(statusBlock.includes('not stable') && ctaBlock.includes('not stable'), 'Prerelease hero/status explicitly say not stable');
+				if (relChannel !== 'stable') ok(statusBlock.includes('not stable') && ctaBlock.includes('not stable'), 'Prerelease hero/status explicitly say not stable');
 				ok(statusBlock.includes(`shasum -a 256 -c sagnis-${release.artifact_version || release.version}.zip.sha256`), '#alpha-status checksum example must use exact versioned filename');
 			} else {
 				ok(ctaBlock.includes('href="https://github.com/sagnis/sagnis-dev/releases"'), 'Pre-release hero CTA must point to public Releases page');

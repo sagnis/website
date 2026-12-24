@@ -257,18 +257,19 @@ function renderHeroInner(release) {
 	}
 	validateReleaseRecord(release);
 	const v = esc(release.version);
+	const ch = release.channel || (release.prerelease === false ? 'stable' : 'alpha');
 	const label = esc(channelLabel(release));
 	const wp = esc(release.wp_version || '7.2');
-	const buttonLabel = release.channel === 'stable' ? `Download Sagnis ${v}` : `Download Sagnis ${v} ${label}`;
+	const buttonLabel = ch === 'stable' ? `Download Sagnis ${v}` : `Download Sagnis ${v} ${label}`;
 	const artifact = esc(release.artifact_version || release.version);
 	const mode = effectiveUpdateMode(release);
 	let stabilityNote;
 	if (mode === 'signed-native') {
-		stabilityNote = release.channel === 'stable'
+		stabilityNote = ch === 'stable'
 			? `Stable release · WordPress <strong>${wp}</strong> compatibility · Signed native updates · manual ZIP fallback`
 			: `<strong>${label} channel prerelease — not stable</strong> · Full build: <code style="overflow-wrap:anywhere">${artifact}</code> · WordPress <strong>${wp}</strong> compatibility · Signed native updates · manual ZIP fallback`;
 	} else {
-		stabilityNote = release.channel === 'stable'
+		stabilityNote = ch === 'stable'
 			? `Stable release · WordPress <strong>${wp}</strong> compatibility`
 			: `<strong>${label} channel prerelease — not stable</strong> · Full build: <code style="overflow-wrap:anywhere">${artifact}</code> · WordPress <strong>${wp}</strong> compatibility · Manual verified ZIP updates`;
 	}
@@ -321,18 +322,19 @@ function renderStatusInner(release) {
 	const label = esc(channelLabel(release));
 	const wp = esc(release.wp_version || '7.2');
 	const zipName = `sagnis-${release.artifact_version || release.version}.zip`;
-	const heading = release.channel === 'stable' ? `Sagnis ${v} is available` : `Sagnis ${v} ${label} build ${artifact}`;
-	const eyebrow = release.channel === 'stable' ? `${label} release` : `${label} channel · prerelease`;
+	const ch = release.channel || (release.prerelease === false ? 'stable' : 'alpha');
+	const heading = ch === 'stable' ? `Sagnis ${v} is available` : `Sagnis ${v} ${label} build ${artifact}`;
+	const eyebrow = ch === 'stable' ? `${label} release` : `${label} channel · prerelease`;
 	const mode = effectiveUpdateMode(release);
 	const signedNative = mode === 'signed-native';
-	const pill = release.channel === 'stable'
+	const pill = ch === 'stable'
 		? (signedNative ? 'Stable release · signed native updates' : 'Stable release · manual verified updates')
 		: `${label} channel · not stable · ${signedNative ? 'signed native updates' : 'manual verified updates'}`;
 	const updatesCardHtml = signedNative
-		? `<p><strong>Signed native updates · manual ZIP fallback.</strong> Sites subscribe to their exact <code>${esc(release.channel)}</code> channel and receive Ed25519-signed channel pointers and release manifests, with native one-click updates after signature, sequence, yank, and SHA-256 checks. Manual verified ZIP install remains available.</p>
+		? `<p><strong>Signed native updates · manual ZIP fallback.</strong> Sites subscribe to their exact <code>${esc(ch)}</code> channel and receive Ed25519-signed channel pointers and release manifests, with native one-click updates after signature, sequence, yank, and SHA-256 checks. Manual verified ZIP install remains available.</p>
 			<p>Sagnis automatic updates are <strong>opt-in and off by default</strong> (Stable auto-updates are patch-only on the same minor line). WordPress.org core packages cannot overwrite this installation, and plugin and theme updates stay independent.</p>
 			<p style="overflow-wrap:anywhere"><code>shasum -a 256 -c ${esc(zipName)}.sha256</code></p>`
-		: `<p>For these Alpha/Beta builds, updates use verified manual ZIPs from your selected channel. WordPress.org core packages cannot overwrite this installation.</p>
+		: `<p>For these ${label} builds, updates use verified manual ZIPs from your selected channel. WordPress.org core packages cannot overwrite this installation.</p>
 			<p style="overflow-wrap:anywhere"><code>shasum -a 256 -c ${esc(zipName)}.sha256</code></p>`;
 	const policyItem = signedNative
 		? '<li><strong>Policy:</strong> WordPress.org core replacement, wp.org core checks, and wp.org auto-updates are blocked; Sagnis auto-updates are opt-in and off by default; zero plugins are bundled.</li>'

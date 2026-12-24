@@ -117,8 +117,9 @@ export function recordFromReleasePayload(payload, checksumText, version, tag, ch
 }
 
 export function entryFromReleaseRecord(record) {
+	const ch = record.channel || (record.prerelease === false ? 'stable' : 'alpha');
 	return {
-		channel: record.channel,
+		channel: ch,
 		version: record.version,
 		artifact_version: record.artifact_version || record.version,
 		build_id: record.build_id || '',
@@ -127,7 +128,7 @@ export function entryFromReleaseRecord(record) {
 		checksum_url: record.checksum_url,
 		sha256: record.sha256,
 		notes_url: record.notes_url,
-		prerelease: record.channel !== 'stable',
+		prerelease: ch !== 'stable',
 		update_mode: record.update_mode || 'manual',
 		wp_version: record.wp_version || '7.2',
 		wp_source_tag: record.wp_source_tag || '',

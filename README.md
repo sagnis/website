@@ -19,7 +19,7 @@ npm ci
 npx playwright install chromium   # first time only
 
 npm run build                     # writes public static files to dist/
-npm test                          # static checks + Playwright smoke (pre-release & simulated released layouts)
+npm test                          # static checks + Playwright smoke + responsive Alpha/Beta/Stable update_mode layout tests
 ```
 
 Asset generators (run when brand assets or OG card intentionally change — never edit canonical SVGs):
