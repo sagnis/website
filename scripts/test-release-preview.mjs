@@ -81,7 +81,7 @@ assert.ok(fs.readFileSync(path.join(siteDir, 'index.html'), 'utf8').includes(`Fu
 	assert.equal(blueprint.preferredVersions.wp, '7.2');
 	assert.equal(blueprint.landingPage, '/wp-admin/about.php');
 	assert.equal(blueprint.steps[0].step, 'unzip');
-	assert.equal(blueprint.steps[0].zipFile.url, zipUrl);
+	assert.equal(blueprint.steps[0].zipFile.url, `https://wordpress-playground-cors-proxy.net/${zipUrl}`);
 	assert.equal(blueprint.steps.length, 2, 'Blueprint unzips Sagnis then re-seeds sample defaults under Sagnis hooks');
 	assert.equal(blueprint.steps[1].step, 'runPHP');
 	assert.ok(blueprint.steps[1].code.includes("update_option( 'blogname', 'Sagnis Playground Demo' )"), 'Reseed step sets Sagnis blogname, not My WordPress Website');
