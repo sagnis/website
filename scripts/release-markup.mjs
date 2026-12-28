@@ -309,7 +309,7 @@ function renderStatusInner(release) {
 \t\t<h3>Early-Alpha boundaries</h3>
 \t\t<ul>
 \t\t\t<li><strong>Language:</strong> standard WordPress core language packs are available; Sagnis strings use the <code>sagnis</code> and <code>sagnis-admin</code> domains and fall back to English source strings when a Sagnis catalog is absent.</li>
-\t\t\t<li><strong>Site structure:</strong> single-site by default (<code>en_US</code> preselected, language selectable).</li>
+\t\t\t<li><strong>Site structure:</strong> Alpha 8 ships a one-site Multisite foundation; native MySQL/MariaDB installs activate it during setup, while Playground/SQLite activate it after schema creation.</li>
 \t\t\t<li><strong>Core updates:</strong> WordPress.org core replacement is blocked and automatic core updates are off; plugin and theme updates from WordPress.org remain enabled.</li>
 \t\t</ul>
 \t</div>
@@ -363,7 +363,7 @@ function renderStatusInner(release) {
 \t\t<h3>Current boundaries</h3>
 \t\t<ul>
 \t\t\t<li><strong>Language:</strong> core language packs work via <code>default</code>-domain files; Sagnis domains <code>sagnis</code> and <code>sagnis-admin</code> use normal English source fallback without a Sagnis locale catalog.</li>
-\t\t\t<li><strong>Site structure:</strong> single-site by default; standard plugins and themes from WordPress.org keep working with their own branding.</li>
+\t\t\t<li><strong>Site structure:</strong> Alpha 8 ships a one-site Multisite foundation with padded site tables, scoped activation policy, mixed-address routing, canonical URLs, redirects, and cookie isolation. Native MySQL/MariaDB activate it during setup; Playground/SQLite activate it after schema creation.</li>
 \t\t\t${policyItem}
 \t\t</ul>
 \t</div>

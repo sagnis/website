@@ -119,6 +119,16 @@
 							Our development builds already guard a core update-check response edge case that could cause a fatal <code>array_walk</code> error. Fixes shipped by Sagnis keep standard plugin and theme hook contracts intact and are tracked to align with upstream once core resolves them.
 						</p>
 					</article>
+
+					<article class="card">
+						<h3>Multisite foundation without address surprises</h3>
+						<p>
+							Alpha 8 runs fresh native MySQL and MariaDB installs as one-site Multisite networks with padded site tables, scoped plugin activation policy, and installer safeguards.
+						</p>
+						<p>
+							Mixed domains, paths, aliases, redirects, and cookies are resolved to canonical site addresses while standard WordPress APIs remain available. Playground and SQLite use the supported post-schema activation path.
+						</p>
+					</article>
 				</div>
 			</div>
 		</section>
@@ -170,7 +180,7 @@
 						<h3>Current boundaries</h3>
 						<ul>
 							<li><strong>Language:</strong> core language packs work via <code>default</code>-domain files; Sagnis domains <code>sagnis</code> and <code>sagnis-admin</code> use normal English source fallback without a Sagnis locale catalog.</li>
-							<li><strong>Site structure:</strong> single-site by default; standard plugins and themes from WordPress.org keep working with their own branding.</li>
+							<li><strong>Site structure:</strong> Alpha 8 ships a one-site Multisite foundation with padded site tables, scoped activation policy, mixed-address routing, canonical URLs, redirects, and cookie isolation. Native MySQL/MariaDB activate it during setup; Playground/SQLite activate it after schema creation.</li>
 							<li><strong>Policy:</strong> WordPress.org core replacement, wp.org core checks, and wp.org auto-updates are blocked; Sagnis auto-updates are opt-in and off by default; zero plugins are bundled.</li>
 						</ul>
 					</div>
@@ -189,12 +199,12 @@
 				</p>
 				<div class="card-grid three-col">
 					<article class="card card-cream">
-						<p class="stage-tag">Alpha track</p>
+						<p class="stage-tag">Alpha 8 shipped</p>
 						<h3>A delivery framework that holds up</h3>
 						<p>
-							The early alpha track focuses on a reliable foundation: minimal core patches that re-apply cleanly to upstream WordPress, a tested early bootstrap, and clean update and privacy defaults.
+							The Alpha 8 foundation adds a hardened database setup flow, a tested early bootstrap, and clean update and privacy defaults while keeping core patches re-applicable to upstream WordPress.
 						</p>
-						<p class="card-note">Early alpha builds run in English (<code>en_US</code>) and single-site by default.</p>
+						<p class="card-note">The current Alpha is English-first and ships with the Multisite foundation enabled.</p>
 					</article>
 					<article class="card card-cream">
 						<p class="stage-tag">Beta.1 target</p>
@@ -205,10 +215,10 @@
 						<p class="card-note">Core language packs are restored stock capability; Sagnis catalogs remain roadmap work.</p>
 					</article>
 					<article class="card card-cream">
-						<p class="stage-tag">On the road to 1.0</p>
-						<h3>Multisite and native multilinguality</h3>
+						<p class="stage-tag">Alpha 8 shipped · 1.0 roadmap</p>
+						<h3>Multisite foundation, native multilinguality next</h3>
 						<p>
-							Two flagship architectural goals guide Sagnis toward 1.0: <strong>multisite under the hood</strong> for every Sagnis install as its platform foundation, and <strong>native multilingual content</strong> built into the distribution without requiring a multilingual plugin.
+							<strong>Multisite under the hood</strong> is now the Alpha 8 platform foundation, including padded site-table layouts, activation cleanup, mixed-address routing, canonical URLs, redirects, and cookie isolation. Native multilingual content remains a separate goal toward 1.0.
 						</p>
 					</article>
 				</div>
