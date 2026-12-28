@@ -15,6 +15,7 @@ export const STATUS_END = '<!-- release-status:end -->';
 
 const GITHUB_RELEASES_URL = 'https://github.com/sagnis/sagnis-dev/releases';
 const GITHUB_RELEASES_BASE = 'https://github.com/sagnis/sagnis-dev/releases/download/';
+const PLAYGROUND_CORS_PROXY = 'https://wordpress-playground-cors-proxy.net/';
 
 export const UPDATE_MODES = ['manual', 'signed-native'];
 
@@ -183,6 +184,7 @@ export function buildSandboxBlueprint(zipUrl, options = {}) {
 	assertHttpsGithubUrl(zipUrl, 'zip_url');
 	const title = typeof options.siteTitle === 'string' && options.siteTitle.trim() !== '' ? options.siteTitle : SANDBOX_SITE_TITLE;
 	const landingPage = typeof options.landingPage === 'string' && options.landingPage.startsWith('/') ? options.landingPage : '/wp-admin/about.php';
+	const playgroundZipUrl = PLAYGROUND_CORS_PROXY + zipUrl;
 	return {
 		$schema: 'https://playground.wordpress.net/blueprint-schema.json',
 		preferredVersions: { wp: '7.2', php: '8.3' },
@@ -191,7 +193,7 @@ export function buildSandboxBlueprint(zipUrl, options = {}) {
 		steps: [
 			{
 				step: 'unzip',
-				zipFile: { resource: 'url', url: zipUrl },
+				zipFile: { resource: 'url', url: playgroundZipUrl },
 				extractToPath: '/',
 			},
 			{
