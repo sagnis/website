@@ -87,6 +87,7 @@ assert.ok(fs.readFileSync(path.join(siteDir, 'index.html'), 'utf8').includes(`Fu
 	assert.ok(blueprint.steps[1].code.includes("update_option( 'blogname', 'Sagnis Playground Demo' )"), 'Reseed step sets Sagnis blogname, not My WordPress Website');
 	assert.ok(blueprint.steps[1].code.includes("'sagnis.sample_comment_email'"), 'Reseed step uses Sagnis sample comment email hook');
 	assert.ok(blueprint.steps[1].code.includes('wp_installing( true )'), 'Reseed step runs in installer context for Sagnis comment URL rule');
+	assert.ok(blueprint.steps[1].code.includes('populate_network( 1,'), 'Playground reseed activates the SQLite one-site network after schema creation');
 	assert.ok(!blueprint.steps[1].code.includes("'term_id'"), 'Reseed step never uses hardcoded term_id inserts that collide with existing categories');
 
 	// Verifier must reject pre-fix stock sample data and accept Sagnis-branded data.
