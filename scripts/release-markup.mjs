@@ -63,28 +63,15 @@ $old_pagenow = isset( $GLOBALS['pagenow'] ) ? (string) $GLOBALS['pagenow'] : '';
 $GLOBALS['pagenow'] = 'install.php';
 $old_installing = wp_installing( true );
 
-// SQLite/Playground completes the first schema before network activation.
-// Populate the one-site network now; Sagnis restores MULTISITE on the next request.
-if ( ! is_multisite() && function_exists( 'install_network' ) && function_exists( 'populate_network' ) && ! get_option( 'sagnis_multisite_network', false ) ) {
-	global $wpdb;
-	if ( function_exists( 'sagnis_bind_network_tables' ) ) {
-		sagnis_bind_network_tables();
+// Activate the one-site network through Sagnis's own installer function so network
+// tables, layout metadata, super-admin roles, and persistence stay consistent.
+// Sagnis restores MULTISITE on the next request (from wp-config or the DB marker).
+if ( ! is_multisite() && ! get_option( 'sagnis_multisite_network', false ) && function_exists( 'sagnis_initialize_multisite_on_install' ) ) {
+	$sagnis_first_users = get_users( array( 'number' => 1, 'fields' => 'ID', 'orderby' => 'ID', 'order' => 'ASC' ) );
+	$sagnis_network_admin = ! empty( $sagnis_first_users[0] ) ? get_userdata( (int) $sagnis_first_users[0] ) : false;
+	if ( $sagnis_network_admin instanceof WP_User ) {
+		sagnis_initialize_multisite_on_install( $sagnis_network_admin, true );
 	}
-	$home = wp_parse_url( home_url( '/' ) );
-	$domain = ! empty( $home['host'] ) ? $home['host'] : 'localhost';
-	if ( ! empty( $home['port'] ) ) {
-		$domain .= ':' . $home['port'];
-	}
-	$path = empty( $home['path'] ) ? '/' : trailingslashit( $home['path'] );
-	$admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
-	$network_admin_id = ! empty( $admins ) ? (int) $admins[0] : 1;
-	$network_email = get_userdata( $network_admin_id )->user_email;
-	install_network();
-	$network = populate_network( 1, $domain, $network_email, get_option( 'blogname' ), $path, false );
-	if ( is_wp_error( $network ) ) {
-		wp_die( esc_html( $network->get_error_message() ) );
-	}
-	update_option( 'sagnis_multisite_network', array( 'domain' => $domain, 'path' => $path ), true );
 }
 
 $admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );

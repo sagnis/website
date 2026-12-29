@@ -32,11 +32,23 @@ export async function verifySandboxSampleDefaults(frame, expectedTitle = SANDBOX
 			getJson('/index.php?rest_route=/wp/v2/comments&per_page=20'),
 		]);
 		const homeHtml = await (await fetch('/', { credentials: 'same-origin' })).text();
+		const addSiteRes = await fetch('/wp-admin/network/site-new.php', { credentials: 'same-origin' });
+		const addSiteHtml = await addSiteRes.text();
 		const titleTag = (homeHtml.match(/<title>([^<]*)<\/title>/) || [])[1] || '';
 		const homeText = new DOMParser().parseFromString(homeHtml, 'text/html').body.textContent || '';
-		return { posts, pages, comments, titleTag, hasMyWpWebsite: titleTag.includes('My WordPress Website') || homeText.includes('My WordPress Website'), expectedTitle: title };
+		return {
+			posts, pages, comments, titleTag,
+			hasMyWpWebsite: titleTag.includes('My WordPress Website') || homeText.includes('My WordPress Website'),
+			expectedTitle: title,
+			addSiteStatus: addSiteRes.status,
+			addSiteUrl: addSiteRes.url,
+			hasAddSiteForm: addSiteHtml.includes('id="site-address"') || addSiteHtml.includes("name='blog[domain]'") || addSiteHtml.includes('name="blog[domain]"'),
+		};
 	}, expectedTitle);
 
+	assert.equal(data.addSiteStatus, 200, `Network Admin Add Site returned HTTP ${data.addSiteStatus} (sandbox is not booting as Multisite)`);
+	assert.ok(!data.addSiteUrl.includes('wp-login.php'), `Add Site redirected to login instead of Network Admin (${data.addSiteUrl})`);
+	assert.ok(data.hasAddSiteForm, 'Add Site form is missing — sandbox is not running as Multisite with a super-admin session');
 	assert.equal(data.hasMyWpWebsite, false, `Sandbox shows Playground default "My WordPress Website" (title tag: ${data.titleTag})`);
 	assert.ok(data.titleTag.includes(expectedTitle), `Front page <title> should include "${expectedTitle}" (got "${data.titleTag}")`);
 
