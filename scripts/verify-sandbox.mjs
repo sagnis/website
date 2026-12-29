@@ -31,14 +31,14 @@ export async function verifySandboxSampleDefaults(frame, expectedTitle = SANDBOX
 			getJson('/index.php?rest_route=/wp/v2/pages&per_page=20'),
 			getJson('/index.php?rest_route=/wp/v2/comments&per_page=20'),
 		]);
-		// Browser Playground serves under a /scope:.../ prefix on wpsandbox.wordpress.net;
-		// keep admin/home URLs inside that scope instead of root-relative paths.
+		// Browser Playground serves admin under a /scope:.../ prefix on wpsandbox.wordpress.net.
+		// Use the already-loaded admin page title/body for blogname assertions (avoids
+		// front-end canonical-redirect rewrites) and scope-aware URLs for admin checks.
 		const scopeBase = location.pathname.replace(/\/wp-admin\/[^/]*$/, '');
-		const homeHtml = await (await fetch(scopeBase + '/', { credentials: 'same-origin' })).text();
-		const addSiteRes = await fetch(scopeBase + '/wp-admin/network/site-new.php', { credentials: 'same-origin' });
+		const addSiteRes = await fetch(location.origin + scopeBase + '/wp-admin/network/site-new.php', { credentials: 'same-origin' });
 		const addSiteHtml = await addSiteRes.text();
-		const titleTag = (homeHtml.match(/<title>([^<]*)<\/title>/) || [])[1] || '';
-		const homeText = new DOMParser().parseFromString(homeHtml, 'text/html').body.textContent || '';
+		const titleTag = document.title || '';
+		const homeText = document.body.textContent || '';
 		return {
 			posts, pages, comments, titleTag,
 			hasMyWpWebsite: titleTag.includes('My WordPress Website') || homeText.includes('My WordPress Website'),
