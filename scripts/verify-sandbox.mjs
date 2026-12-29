@@ -31,8 +31,11 @@ export async function verifySandboxSampleDefaults(frame, expectedTitle = SANDBOX
 			getJson('/index.php?rest_route=/wp/v2/pages&per_page=20'),
 			getJson('/index.php?rest_route=/wp/v2/comments&per_page=20'),
 		]);
-		const homeHtml = await (await fetch('/', { credentials: 'same-origin' })).text();
-		const addSiteRes = await fetch('/wp-admin/network/site-new.php', { credentials: 'same-origin' });
+		// Browser Playground serves under a /scope:.../ prefix on wpsandbox.wordpress.net;
+		// keep admin/home URLs inside that scope instead of root-relative paths.
+		const scopeBase = location.pathname.replace(/\/wp-admin\/[^/]*$/, '');
+		const homeHtml = await (await fetch(scopeBase + '/', { credentials: 'same-origin' })).text();
+		const addSiteRes = await fetch(scopeBase + '/wp-admin/network/site-new.php', { credentials: 'same-origin' });
 		const addSiteHtml = await addSiteRes.text();
 		const titleTag = (homeHtml.match(/<title>([^<]*)<\/title>/) || [])[1] || '';
 		const homeText = new DOMParser().parseFromString(homeHtml, 'text/html').body.textContent || '';
@@ -42,10 +45,12 @@ export async function verifySandboxSampleDefaults(frame, expectedTitle = SANDBOX
 			expectedTitle: title,
 			addSiteStatus: addSiteRes.status,
 			addSiteUrl: addSiteRes.url,
+			addSiteDisabledMsg: addSiteHtml.includes('Multisite support is not enabled'),
 			hasAddSiteForm: addSiteHtml.includes('id="site-address"') || addSiteHtml.includes("name='blog[domain]'") || addSiteHtml.includes('name="blog[domain]"'),
 		};
 	}, expectedTitle);
 
+	assert.ok(!data.addSiteDisabledMsg, 'Sandbox reported "Multisite support is not enabled"');
 	assert.equal(data.addSiteStatus, 200, `Network Admin Add Site returned HTTP ${data.addSiteStatus} (sandbox is not booting as Multisite)`);
 	assert.ok(!data.addSiteUrl.includes('wp-login.php'), `Add Site redirected to login instead of Network Admin (${data.addSiteUrl})`);
 	assert.ok(data.hasAddSiteForm, 'Add Site form is missing — sandbox is not running as Multisite with a super-admin session');
