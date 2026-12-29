@@ -103,12 +103,17 @@ assert.ok(fs.readFileSync(path.join(root, 'scripts/verify-sandbox.mjs'), 'utf8')
 		addSiteStatus: 200,
 		addSiteUrl: 'https://playground.wordpress.net/wp-admin/network/site-new.php',
 		hasAddSiteForm: true,
+		stylesTotal: 8,
+		stylesLoaded: 8,
+		badAssetUrls: [],
 	};
 	const awaitVerifier = (payload) => verifySandboxSampleDefaults({ evaluate: async () => payload });
 	await awaitVerifier(goodSampleData);
 	await assert.rejects(() => awaitVerifier({ ...goodSampleData, addSiteStatus: 404, hasAddSiteForm: false }), /not booting as Multisite/);
 	await assert.rejects(() => awaitVerifier({ ...goodSampleData, addSiteUrl: 'https://playground.wordpress.net/wp-login.php?redirect_to=/wp-admin/network/site-new.php' }), /redirected to login/);
 	await assert.rejects(() => awaitVerifier({ ...goodSampleData, hasAddSiteForm: false }), /Add Site form is missing/);
+	await assert.rejects(() => awaitVerifier({ ...goodSampleData, stylesLoaded: 0 }), /Failed to load/);
+	await assert.rejects(() => awaitVerifier({ ...goodSampleData, badAssetUrls: ['https://127.0.0.1:32815/wp-admin/css/common.css'] }), /outside the Playground scope/);
 	await assert.rejects(() => awaitVerifier({ ...goodSampleData, titleTag: 'My WordPress Website – Just another WordPress site', hasMyWpWebsite: true }), /My WordPress Website/);
 	await assert.rejects(() => awaitVerifier({ ...goodSampleData, posts: { status: 200, data: [{ slug: 'hello-world', content: { rendered: 'Welcome to WordPress. This is your first post.' } }] } }), /stock WordPress copy/);
 	await assert.rejects(() => awaitVerifier({ ...goodSampleData, comments: { status: 200, data: [{ author_name: 'A WordPress Commenter', author_url: 'https://wordpress.org/' }] } }), /Comment author mismatch/);
