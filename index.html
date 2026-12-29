@@ -123,7 +123,7 @@
 					<article class="card">
 						<h3>Multisite foundation without address surprises</h3>
 						<p>
-							Alpha 8 runs fresh native MySQL and MariaDB installs as one-site Multisite networks with padded site tables, scoped plugin activation policy, and installer safeguards.
+							Fresh installs — native MySQL and MariaDB, Playground, and SQLite — run as one-site Multisite networks with padded site tables, scoped plugin activation policy, and installer safeguards.
 						</p>
 						<p>
 							Mixed domains, paths, aliases, redirects, and cookies are resolved to canonical site addresses while standard WordPress APIs remain available. Playground and SQLite use the supported post-schema activation path.
@@ -179,8 +179,8 @@
 					<div class="boundary-box">
 						<h3>Current boundaries</h3>
 						<ul>
-							<li><strong>Language:</strong> core language packs work via <code>default</code>-domain files; Sagnis domains <code>sagnis</code> and <code>sagnis-admin</code> use normal English source fallback without a Sagnis locale catalog.</li>
-							<li><strong>Site structure:</strong> Alpha 8 ships a one-site Multisite foundation with padded site tables, scoped activation policy, mixed-address routing, canonical URLs, redirects, and cookie isolation. Native MySQL/MariaDB activate it during setup; Playground/SQLite activate it after schema creation.</li>
+							<li><strong>Language:</strong> core language packs work via <code>default</code>-domain files; initial Sagnis catalogs for <code>sagnis</code> and <code>sagnis-admin</code> are bundled for <code>lt_LT</code>, <code>es_ES</code>, and <code>ar</code>, with English source fallback for untranslated strings or other locales.</li>
+							<li><strong>Site structure:</strong> Fresh installs run a one-site Multisite foundation (introduced in Alpha 8) with padded site tables, scoped activation policy, mixed-address routing, canonical URLs, redirects, and cookie isolation. Native MySQL/MariaDB activate it during setup; Playground/SQLite activate it after schema creation (including the Playground demo).</li>
 							<li><strong>Policy:</strong> WordPress.org core replacement, wp.org core checks, and wp.org auto-updates are blocked; Sagnis auto-updates are opt-in and off by default; zero plugins are bundled.</li>
 						</ul>
 					</div>
@@ -207,12 +207,12 @@
 						<p class="card-note">The current Alpha is English-first and ships with the Multisite foundation enabled.</p>
 					</article>
 					<article class="card card-cream">
-						<p class="stage-tag">Beta.1 target</p>
+						<p class="stage-tag">Alpha 4 shipped · expanding</p>
 						<h3>Sagnis-authored localization</h3>
 						<p>
-							Future Beta work may add Sagnis-authored locale catalogs while preserving the standard WordPress core language-pack flow already available in Alpha.
+							Initial Sagnis-authored catalogs for <code>lt_LT</code>, <code>es_ES</code>, and <code>ar</code> (including RTL and plural-form support) ship on Alpha alongside the standard WordPress core language-pack flow. Broader Sagnis string coverage remains iterative work.
 						</p>
-						<p class="card-note">Core language packs are restored stock capability; Sagnis catalogs remain roadmap work.</p>
+						<p class="card-note">Core language packs are restored stock capability; initial Sagnis catalogs are already bundled on Alpha.</p>
 					</article>
 					<article class="card card-cream">
 						<p class="stage-tag">Alpha 8 shipped · 1.0 roadmap</p>
