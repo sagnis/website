@@ -39,6 +39,16 @@ export async function verifySandboxSampleDefaults(frame, expectedTitle = SANDBOX
 		const addSiteHtml = await addSiteRes.text();
 		const titleTag = document.title || '';
 		const homeText = document.body.textContent || '';
+		const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map((l) => ({
+			href: l.href,
+			loaded: !!l.sheet,
+		}));
+		const scripts = Array.from(document.querySelectorAll('script[src]')).map((s) => s.src);
+		const scopedOrigin = location.origin + scopeBase;
+		const badAssetUrls = [
+			...styles.map((s) => s.href),
+			...scripts,
+		].filter((u) => !u.startsWith(scopedOrigin + '/') && !u.startsWith('https://playground.wordpress.net/') && !u.startsWith(location.origin + '/releases/'));
 		return {
 			posts, pages, comments, titleTag,
 			hasMyWpWebsite: titleTag.includes('My WordPress Website') || homeText.includes('My WordPress Website'),
@@ -47,8 +57,15 @@ export async function verifySandboxSampleDefaults(frame, expectedTitle = SANDBOX
 			addSiteUrl: addSiteRes.url,
 			addSiteDisabledMsg: addSiteHtml.includes('Multisite support is not enabled'),
 			hasAddSiteForm: addSiteHtml.includes('id="site-address"') || addSiteHtml.includes("name='blog[domain]'") || addSiteHtml.includes('name="blog[domain]"'),
+			stylesTotal: styles.length,
+			stylesLoaded: styles.filter((s) => s.loaded).length,
+			badAssetUrls: badAssetUrls.slice(0, 5),
 		};
 	}, expectedTitle);
+
+	assert.ok(data.stylesTotal >= 3, `Expected admin stylesheets on About page, found ${data.stylesTotal}`);
+	assert.equal(data.stylesLoaded, data.stylesTotal, `Failed to load ${data.stylesTotal - data.stylesLoaded} CSS stylesheets (demo is unstyled)`);
+	assert.equal(data.badAssetUrls.length, 0, `CSS/JS asset URLs point outside the Playground scope (e.g. internal loopback): ${JSON.stringify(data.badAssetUrls)}`);
 
 	assert.ok(!data.addSiteDisabledMsg, 'Sandbox reported "Multisite support is not enabled"');
 	assert.equal(data.addSiteStatus, 200, `Network Admin Add Site returned HTTP ${data.addSiteStatus} (sandbox is not booting as Multisite)`);
