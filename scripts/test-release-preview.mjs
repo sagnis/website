@@ -87,7 +87,9 @@ assert.ok(fs.readFileSync(path.join(siteDir, 'index.html'), 'utf8').includes(`Fu
 	assert.ok(blueprint.steps[1].code.includes("update_option( 'blogname', 'Sagnis Playground Demo' )"), 'Reseed step sets Sagnis blogname, not My WordPress Website');
 	assert.ok(blueprint.steps[1].code.includes("'sagnis.sample_comment_email'"), 'Reseed step uses Sagnis sample comment email hook');
 	assert.ok(blueprint.steps[1].code.includes('wp_installing( true )'), 'Reseed step runs in installer context for Sagnis comment URL rule');
-	assert.ok(blueprint.steps[1].code.includes('populate_network( 1,'), 'Playground reseed activates the SQLite one-site network after schema creation');
+	assert.ok(blueprint.steps[1].code.includes('sagnis_initialize_multisite_on_install'), 'Playground reseed activates the one-site network via Sagnis installer function');
+assert.ok(!blueprint.steps[1].code.includes('populate_network( 1,'), 'Playground reseed does not hand-roll populate_network()');
+assert.ok(fs.readFileSync(path.join(root, 'scripts/verify-sandbox.mjs'), 'utf8').includes('/wp-admin/network/site-new.php'), 'Sandbox verifier checks Network Admin Add Site access');
 	assert.ok(!blueprint.steps[1].code.includes("'term_id'"), 'Reseed step never uses hardcoded term_id inserts that collide with existing categories');
 
 	// Verifier must reject pre-fix stock sample data and accept Sagnis-branded data.
@@ -98,9 +100,15 @@ assert.ok(fs.readFileSync(path.join(siteDir, 'index.html'), 'utf8').includes(`Fu
 		comments: { status: 200, data: [{ author_name: 'A Sagnis Commenter', author_url: 'https://sagnis.dev/' }] },
 		titleTag: 'Sagnis Playground Demo – Just another Sagnis site',
 		hasMyWpWebsite: false,
+		addSiteStatus: 200,
+		addSiteUrl: 'https://playground.wordpress.net/wp-admin/network/site-new.php',
+		hasAddSiteForm: true,
 	};
 	const awaitVerifier = (payload) => verifySandboxSampleDefaults({ evaluate: async () => payload });
 	await awaitVerifier(goodSampleData);
+	await assert.rejects(() => awaitVerifier({ ...goodSampleData, addSiteStatus: 404, hasAddSiteForm: false }), /not booting as Multisite/);
+	await assert.rejects(() => awaitVerifier({ ...goodSampleData, addSiteUrl: 'https://playground.wordpress.net/wp-login.php?redirect_to=/wp-admin/network/site-new.php' }), /redirected to login/);
+	await assert.rejects(() => awaitVerifier({ ...goodSampleData, hasAddSiteForm: false }), /Add Site form is missing/);
 	await assert.rejects(() => awaitVerifier({ ...goodSampleData, titleTag: 'My WordPress Website – Just another WordPress site', hasMyWpWebsite: true }), /My WordPress Website/);
 	await assert.rejects(() => awaitVerifier({ ...goodSampleData, posts: { status: 200, data: [{ slug: 'hello-world', content: { rendered: 'Welcome to WordPress. This is your first post.' } }] } }), /stock WordPress copy/);
 	await assert.rejects(() => awaitVerifier({ ...goodSampleData, comments: { status: 200, data: [{ author_name: 'A WordPress Commenter', author_url: 'https://wordpress.org/' }] } }), /Comment author mismatch/);
