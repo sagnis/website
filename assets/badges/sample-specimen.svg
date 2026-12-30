@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="88" viewBox="0 0 440 88" role="img" aria-labelledby="badge-title">
+  <title id="badge-title">Specimen badge (not a certification): Example Plugin (Specimen) 0.0</title>
+  <rect x="1" y="1" width="438" height="86" rx="8" fill="#F5F1E8" stroke="#2F5D3A" stroke-width="2"/>
+  <path d="M12 2H8A6 6 0 0 0 2 8V80A6 6 0 0 0 8 86H12Z" fill="#2F5D3A"/>
+  <circle cx="32" cy="44" r="14" fill="#2F5D3A"/>
+  <path d="M25 44.5l4.5 4.5 9-10" fill="none" stroke="#F5F1E8" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="58" y="26" font-family="system-ui, sans-serif" font-size="12" font-weight="700" letter-spacing="0.4" fill="#5A3E2B">SPECIMEN — NOT A CERTIFICATION</text>
+  <text x="58" y="48" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#3D2D22">Example Plugin (Specimen)</text>
+  <text x="58" y="68" font-family="system-ui, sans-serif" font-size="12" fill="#3D2D22">Package version: 0.0</text>
+</svg>
