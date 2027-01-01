@@ -46,10 +46,13 @@ GitHub Actions workflow `.github/workflows/pages.yml` (all actions pinned to com
 ## Custom domain and DNS
 
 - `CNAME` contains `sagnis.org`.
-- `sagnis.org` DNS is hosted on Cloudflare. GitHub Pages DNS setup (keep Cloudflare proxy status **DNS only** so GitHub Pages can issue and enforce its Let's Encrypt certificate):
-  - Apex `sagnis.org` → four `A` records: `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`.
-  - `www.sagnis.org` → `CNAME` to `sagnis.github.io` (or handle redirect to apex once live).
-  - Enforce HTTPS in repository Pages settings once certificate is issued (`gh api -X PUT repos/sagnis/website/pages -f https_enforced=true`).
+- `sagnis.org` DNS is hosted on Cloudflare. HTTPS and canonical-host redirects are enforced at the **Cloudflare edge**, with all records proxied (orange cloud):
+  - Apex `sagnis.org` → four `A` records: `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153` — all **Proxied**.
+  - `www.sagnis.org` → `CNAME` to `sagnis.org` — **Proxied**.
+  - SSL/TLS mode is **Full** (not Full (strict): GitHub Pages serves `CN=*.github.io` at origin because GitHub does not provision an origin Let's Encrypt certificate behind the Cloudflare proxy). Cloudflare Universal SSL covers both `sagnis.org` and `www.sagnis.org` at the edge.
+  - Keep Cloudflare **Always Use HTTPS** enabled and the **Canonical www.sagnis.org redirect** Single Redirect rule active (`www.sagnis.org` → 301 to `https://sagnis.org/`).
+  - GitHub Pages `https_enforced` intentionally stays **off** (the API rejects enabling it without an origin certificate, and HTTPS is already enforced by Cloudflare). Do **not** switch apex/`www` to DNS-only to chase Pages HTTPS enforcement — doing so leaves `www` serving a mismatched `*.github.io` certificate and partially bypasses Cloudflare.
+  - HSTS is set by a Cloudflare HTTP Response Header Transform Rule (`Strict-Transport-Security: max-age=86400` on `sagnis.org` and `www.sagnis.org`). Do **not** add `includeSubDomains` or `preload` unless all current and future subdomains are verified on HTTPS permanently.
 
 ## Channel feeds, default release links, and `update-release-links.yml`
 
